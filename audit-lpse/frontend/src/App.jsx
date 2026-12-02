@@ -14,6 +14,7 @@ export default function App() {
   const [viewLabel, setViewLabel] = useState('Graf Ekosistem Pengadaan LPSE (Full Graph)');
 
   const [selectedNode, setSelectedNode] = useState(null);
+  const [focusRequest, setFocusRequest] = useState(null);
   const [selectedTenderCode, setSelectedTenderCode] = useState('');
   const [tenderDetail, setTenderDetail] = useState(null);
   const [loadingTender, setLoadingTender] = useState(false);
@@ -55,11 +56,12 @@ export default function App() {
     try {
       const detail = await api.getTenderEgo(kodeRup);
       setTenderDetail(detail);
-      if (!existingNode) {
-        const tenderNode = detail.graph?.nodes?.find(
-          (n) => n.properties?.kode_rup === kodeRup
-        );
-        if (tenderNode) setSelectedNode(tenderNode);
+      const tenderNode =
+        existingNode ||
+        detail.graph?.nodes?.find((n) => n.properties?.kode_rup === kodeRup);
+      if (tenderNode) {
+        setSelectedNode(tenderNode);
+        setFocusRequest({ nodeId: tenderNode.id, nonce: Date.now() });
       }
       if (detail.graph) {
         setActiveSubgraph(detail.graph);
@@ -74,7 +76,9 @@ export default function App() {
 
   const handleSelectNode = useCallback(
     (node) => {
+      if (!node) return;
       setSelectedNode(node);
+      setFocusRequest({ nodeId: node.id, nonce: Date.now() });
       const isTender = node?.labels?.includes('PaketTender') && node?.properties?.kode_rup;
       if (isTender) {
         handleInspectTender(node.properties.kode_rup, node);
@@ -83,6 +87,26 @@ export default function App() {
       }
     },
     [handleInspectTender]
+  );
+
+  // Focus any node by matching text (from clickable table rows)
+  const handleFocusByName = useCallback(
+    (searchText) => {
+      if (!searchText) return;
+      const needle = String(searchText).toLowerCase();
+      const pool =
+        activeSubgraph?.nodes && activeSubgraph.nodes.length > 0
+          ? activeSubgraph.nodes
+          : fullGraph.nodes;
+      const match =
+        pool.find((n) => (n.properties?.kode_rup || '').toLowerCase() === needle) ||
+        pool.find((n) => (n.name || '').toLowerCase() === needle) ||
+        pool.find((n) => (n.name || '').toLowerCase().includes(needle));
+      if (match) {
+        handleSelectNode(match);
+      }
+    },
+    [activeSubgraph, fullGraph.nodes, handleSelectNode]
   );
 
   const handleGraphResult = useCallback((subgraph, title) => {
@@ -96,6 +120,7 @@ export default function App() {
     setSelectedTenderCode('');
     setSelectedNode(null);
     setTenderDetail(null);
+    setFocusRequest(null);
     setViewLabel('Graf Ekosistem Pengadaan LPSE (Full Graph)');
   }, []);
 
@@ -113,7 +138,7 @@ export default function App() {
       />
 
       {backendError && (
-        <div className="mx-5 mt-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg px-4 py-2.5 text-xs flex items-center justify-between">
+        <div className="mx-4 mt-2.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg px-4 py-2 text-xs flex items-center justify-between shrink-0">
           <span>
             <strong>Koneksi Backend / Neo4j:</strong> {backendError}
           </span>
@@ -127,34 +152,38 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Split Workspace: 60% Graph Explorer / 40% Audit Modules */}
-      <main className="flex-1 p-4 lg:p-5 grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-4 min-h-0">
-        <div className="min-h-[540px] lg:h-[calc(100vh-205px)]">
+      {/* Main Split Workspace: sticky Graph Explorer on left + naturally scrollable Audit Modules on right */}
+      <main className="flex-1 p-3 lg:p-4 grid grid-cols-1 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-3.5 items-start">
+        <div className="min-w-0 h-[520px] lg:h-[calc(100vh-185px)] lg:min-h-[500px] lg:sticky lg:top-3 flex flex-col">
           <GraphExplorer
             fullGraph={fullGraph}
             activeSubgraph={activeSubgraph}
             viewLabel={viewLabel}
             selectedNode={selectedNode}
+            focusRequest={focusRequest}
             onSelectNode={handleSelectNode}
           />
         </div>
 
-        <div className="min-h-[540px] lg:h-[calc(100vh-205px)]">
+        <div className="min-w-0 flex flex-col">
           <AuditModules
             onGraphResult={handleGraphResult}
             onSelectTender={(code) => handleInspectTender(code)}
+            onFocusEntity={handleFocusByName}
           />
         </div>
       </main>
 
       <TenderInspector
         selectedNode={selectedNode}
+        fullGraph={fullGraph}
         tenderDetail={tenderDetail}
         loadingTender={loadingTender}
         onClose={() => {
           setSelectedNode(null);
           setTenderDetail(null);
         }}
+        onSelectNode={handleSelectNode}
         onInspectTender={(code) => handleInspectTender(code)}
       />
     </div>

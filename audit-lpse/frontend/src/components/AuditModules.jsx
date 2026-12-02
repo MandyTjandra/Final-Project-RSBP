@@ -1,14 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  CheckCircle2,
   Code2,
+  Download,
   Play,
   RotateCcw,
+  Search,
   Terminal,
   Users,
 } from 'lucide-react';
 import { api } from '../api';
-import { formatCellValue } from '../utils/formatters';
+import { formatCellValue, isCurrencyColumn } from '../utils/formatters';
 
 const TEAM_TABS = [
   {
@@ -26,14 +29,29 @@ const TEAM_TABS = [
   {
     id: 3,
     short: 'Anggota 3',
-    subtitle: 'Conflict & Subkon',
+    subtitle: 'Konflik & Subkon',
     queryIds: [5, 6],
   },
   {
     id: 4,
     short: 'Anggota 4',
-    subtitle: 'Risk & Clean Vendors',
+    subtitle: 'Risk & Clean',
     queryIds: [7, 8],
+  },
+];
+
+const SANDBOX_PRESETS = [
+  {
+    label: 'Pemenang & PPK',
+    cypher: `MATCH (p:PejabatPengadaan)-[:BERTANGGUNG_JAWAB_ATAS]->(t:PaketTender)<-[w:MEMENANGKAN]-(v:Penyedia)\nRETURN t.kode_rup AS kode_rup, t.nama_paket AS nama_paket, p.nama AS ppk, v.nama_perusahaan AS pemenang, w.nilai_kontrak AS nilai_kontrak\nORDER BY w.nilai_kontrak DESC\nLIMIT 15`,
+  },
+  {
+    label: 'Vendor Baru (>=2024)',
+    cypher: `MATCH (v:Penyedia)-[w:MEMENANGKAN]->(t:PaketTender)\nWHERE v.tahun_berdiri >= 2024\nRETURN v.nama_perusahaan AS vendor_baru, v.tahun_berdiri AS tahun_berdiri, t.kode_rup AS kode_rup, t.nama_paket AS paket, w.nilai_kontrak AS nilai_kontrak`,
+  },
+  {
+    label: 'Alamat Virtual Office',
+    cypher: `MATCH (v:Penyedia)-[bk:BERKANTOR_DI]->(a:AlamatKantor)\nWHERE a.tipe_gedung IN ['Virtual Office', 'Ruko Bersama']\nRETURN a.alamat_lengkap AS alamat, a.kota AS kota, a.tipe_gedung AS tipe, collect(v.nama_perusahaan) AS daftar_vendor, count(v) AS jumlah_vendor\nORDER BY jumlah_vendor DESC`,
   },
 ];
 
@@ -44,7 +62,7 @@ const RISK_BADGE = {
   RENDAH: 'bg-emerald-100 text-emerald-800 border-emerald-300',
 };
 
-export default function AuditModules({ onGraphResult, onSelectTender }) {
+export default function AuditModules({ onGraphResult, onSelectTender, onFocusEntity }) {
   const [activeTab, setActiveTab] = useState(1);
   const [queriesMeta, setQueriesMeta] = useState({});
   const [paramValues, setParamValues] = useState({});
@@ -53,12 +71,11 @@ export default function AuditModules({ onGraphResult, onSelectTender }) {
   const [activeQueryResult, setActiveQueryResult] = useState(null);
   const [runningId, setRunningId] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [tableFilter, setTableFilter] = useState('');
 
   // Standalone Live Cypher Drawer
   const [sandboxOpen, setSandboxOpen] = useState(false);
-  const [sandboxCypher, setSandboxCypher] = useState(
-    `MATCH (p:PejabatPengadaan)-[:BERTANGGUNG_JAWAB_ATAS]->(t:PaketTender)<-[:MEMENANGKAN]-(v:Penyedia)\nRETURN t.kode_rup AS kode_rup, t.nama_paket AS nama_paket, p.nama AS ppk, v.nama_perusahaan AS pemenang, t.nilai_hps AS nilai_hps\nLIMIT 15`
-  );
+  const [sandboxCypher, setSandboxCypher] = useState(SANDBOX_PRESETS[0].cypher);
 
   useEffect(() => {
     api
@@ -82,6 +99,7 @@ export default function AuditModules({ onGraphResult, onSelectTender }) {
   const handleRunQuery = async (queryId) => {
     setRunningId(queryId);
     setErrorMsg('');
+    setTableFilter('');
     try {
       const params = paramValues[queryId] || {};
       const result = await api.runVitalQuery(queryId, params);
@@ -99,6 +117,7 @@ export default function AuditModules({ onGraphResult, onSelectTender }) {
   const handleRunLiveCypher = async (cypherText, params = {}, label = 'Live Cypher Sandbox') => {
     setRunningId('live');
     setErrorMsg('');
+    setTableFilter('');
     try {
       const res = await api.runLiveCypher(cypherText, params);
       setActiveQueryResult({
@@ -126,32 +145,74 @@ export default function AuditModules({ onGraphResult, onSelectTender }) {
       ? Object.keys(activeQueryResult.records[0])
       : [];
 
+  const filteredRecords = useMemo(() => {
+    const rows = activeQueryResult?.records || [];
+    const q = tableFilter.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((row) =>
+      Object.values(row).some((val) => String(val).toLowerCase().includes(q))
+    );
+  }, [activeQueryResult, tableFilter]);
+
+  const handleExportCsv = () => {
+    if (!filteredRecords.length || !columns.length) return;
+    const escapeCsv = (val) => {
+      const str = Array.isArray(val) ? val.join('; ') : String(val ?? '');
+      return `"${str.replace(/"/g, '""')}"`;
+    };
+    const header = columns.map(escapeCsv).join(',');
+    const body = filteredRecords.map((r) => columns.map((c) => escapeCsv(r[c])).join(','));
+    const blob = new Blob([[header, ...body].join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `audit-lpse-query-${activeQueryResult.id || 'result'}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleRowClick = (row) => {
+    if (row.kode_rup && onSelectTender) {
+      onSelectTender(row.kode_rup);
+      return;
+    }
+    const candidate =
+      row.nama_perusahaan ||
+      row.peserta_pendamping ||
+      row.pemenang_utama ||
+      row.aktor_pengendali ||
+      row.penyedia_1;
+    if (candidate && onFocusEntity) {
+      onFocusEntity(candidate);
+    }
+  };
+
   return (
-    <section className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col overflow-hidden h-full min-h-[540px]">
-      {/* 4-Member Investigation Tabs */}
-      <div className="border-b border-slate-200 bg-slate-50/80 px-3 pt-2.5">
-        <div className="flex items-center justify-between gap-2 mb-2 px-1">
-          <div className="flex items-center gap-1.5">
-            <Users className="h-4 w-4 text-slate-700" />
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+    <section className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col min-w-0">
+      {/* Header + 4-Member Tabs */}
+      <div className="border-b border-slate-200 bg-slate-50/90 px-3 pt-2.5 shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2 px-0.5">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Users className="h-4 w-4 text-blue-600 shrink-0" />
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 truncate">
               Modul Investigasi Tim (8 Kueri Vital)
             </h2>
           </div>
           <button
             type="button"
             onClick={() => setSandboxOpen((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors shrink-0 ${
               sandboxOpen
-                ? 'bg-slate-900 text-white border-slate-900'
+                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
             }`}
           >
-            <Terminal className="h-3.5 w-3.5" />
-            Live Cypher Sandbox
+            <Terminal className="h-3.5 w-3.5 text-emerald-500" />
+            <span>Live Cypher</span>
           </button>
         </div>
 
-        <div className="grid grid-cols-4 gap-1">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
           {TEAM_TABS.map((tab) => {
             const isActive = tab.id === activeTab && !sandboxOpen;
             return (
@@ -162,13 +223,13 @@ export default function AuditModules({ onGraphResult, onSelectTender }) {
                   setSandboxOpen(false);
                   setActiveTab(tab.id);
                 }}
-                className={`px-2 py-2 rounded-t-lg text-left border-t border-x transition-colors ${
+                className={`px-2 py-1.5 rounded-t-lg text-left border-t border-x transition-all min-w-0 ${
                   isActive
-                    ? 'bg-white border-slate-200 text-slate-900 shadow-[0_1px_0_0_#fff]'
-                    : 'bg-slate-100/60 border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    ? 'bg-white border-slate-200 text-slate-900 shadow-[0_2px_0_0_#fff] border-t-2 border-t-blue-600'
+                    : 'bg-slate-100/70 border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
                 }`}
               >
-                <div className="text-[11px] font-bold leading-tight">{tab.short}</div>
+                <div className="text-[11px] font-bold leading-tight truncate">{tab.short}</div>
                 <div className="text-[10px] text-slate-500 truncate">{tab.subtitle}</div>
               </button>
             );
@@ -176,78 +237,98 @@ export default function AuditModules({ onGraphResult, onSelectTender }) {
         </div>
       </div>
 
-      {/* Scrollable Queries + Results Area */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      {/* Queries + Results Area */}
+      <div className="p-3.5 space-y-3 min-w-0">
         {errorMsg && (
-          <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-lg p-3 flex items-start gap-2 text-xs">
+          <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-lg p-2.5 flex items-start gap-2 text-xs">
             <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
-            <span>{errorMsg}</span>
+            <span className="break-words">{errorMsg}</span>
           </div>
         )}
 
         {/* Standalone Live Cypher Sandbox Drawer */}
         {sandboxOpen ? (
-          <div className="border border-slate-300 rounded-lg bg-slate-900 text-slate-100 p-3.5 space-y-3">
-            <div className="flex items-center justify-between">
+          <div className="border border-slate-700 rounded-xl bg-slate-900 text-slate-100 p-3.5 space-y-2.5 shadow-inner">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h3 className="text-xs font-bold text-white flex items-center gap-1.5">
                   <Terminal className="h-3.5 w-3.5 text-emerald-400" />
                   Live Read-Only Cypher Editor (Evaluasi Demo)
                 </h3>
-                <p className="text-[11px] text-slate-400">
-                  Operasi tulis (CREATE/DELETE/SET/MERGE) diblokir otomatis oleh guard backend.
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Pilih preset atau edit Cypher langsung. Operasi tulis diblokir otomatis.
                 </p>
               </div>
             </div>
+
+            {/* Quick Preset Chips */}
+            <div className="flex flex-wrap gap-1.5">
+              {SANDBOX_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => setSandboxCypher(preset.cypher)}
+                  className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-medium text-blue-300 transition-colors"
+                >
+                  + {preset.label}
+                </button>
+              ))}
+            </div>
+
             <textarea
               value={sandboxCypher}
               onChange={(e) => setSandboxCypher(e.target.value)}
-              rows={6}
+              rows={5}
               spellCheck={false}
-              className="cypher-editor w-full rounded-md bg-slate-950 border border-slate-700 p-2.5 text-xs text-emerald-300 focus:outline-none focus:border-blue-500"
+              className="cypher-editor w-full rounded-lg bg-slate-950 border border-slate-700 p-2.5 text-xs text-emerald-300 focus:outline-none focus:border-blue-500"
             />
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
                 disabled={runningId === 'live'}
                 onClick={() => handleRunLiveCypher(sandboxCypher, {}, 'Hasil Live Cypher Sandbox')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors disabled:opacity-50"
               >
-                <Play className="h-3.5 w-3.5" />
+                <Play className="h-3.5 w-3.5 fill-current" />
                 {runningId === 'live' ? 'Menjalankan...' : 'Jalankan Cypher Live'}
               </button>
             </div>
           </div>
         ) : (
           /* 2 Vital Query Cards for the selected Team Member */
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {currentTab.queryIds.map((qid) => {
               const q = queriesMeta[qid];
               if (!q) return null;
               const isExpanded = !!expandedCypher[qid];
+              const isSelectedResult = activeQueryResult?.id === qid;
               const qParams = paramValues[qid] || {};
 
               return (
                 <div
                   key={qid}
-                  className={`border rounded-lg p-3.5 transition-colors ${
-                    activeQueryResult?.id === qid
-                      ? 'border-blue-400 bg-blue-50/20'
-                      : 'border-slate-200 bg-white'
+                  className={`border rounded-xl p-3 transition-all ${
+                    isSelectedResult
+                      ? 'border-blue-500 bg-blue-50/30 ring-1 ring-blue-500/20'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-xs font-bold text-slate-900">{q.title}</h3>
-                      <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
-                        {q.business_question}
-                      </p>
-                    </div>
+                    <h3 className="text-xs font-bold text-slate-900 leading-snug">{q.title}</h3>
+                    {isSelectedResult && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-semibold shrink-0">
+                        <CheckCircle2 className="h-3 w-3" />
+                        {activeQueryResult.row_count} hasil
+                      </span>
+                    )}
                   </div>
+                  <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                    {q.business_question}
+                  </p>
 
                   {/* Interactive Parameters */}
                   {Object.keys(qParams).length > 0 && (
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-2">
+                    <div className="mt-2 flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200/90 rounded-lg px-2.5 py-1.5">
                       {Object.entries(qParams).map(([pKey, pVal]) => (
                         <label key={pKey} className="flex items-center gap-1.5 text-[11px] text-slate-700">
                           <span className="font-mono text-slate-500">{pKey}:</span>
@@ -260,7 +341,7 @@ export default function AuditModules({ onGraphResult, onSelectTender }) {
                                   [qid]: { ...prev[qid], [pKey]: e.target.value },
                                 }))
                               }
-                              className="border border-slate-300 rounded px-1.5 py-0.5 text-[11px] bg-white"
+                              className="border border-slate-300 rounded px-1.5 py-0.5 text-[11px] bg-white focus:outline-none focus:border-blue-500"
                             >
                               <option value="">Semua Kategori</option>
                               <option value="Pekerjaan Konstruksi">Pekerjaan Konstruksi</option>
@@ -280,7 +361,7 @@ export default function AuditModules({ onGraphResult, onSelectTender }) {
                                   },
                                 }))
                               }
-                              className="w-20 border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-mono bg-white"
+                              className="w-20 border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-mono bg-white focus:outline-none focus:border-blue-500"
                             />
                           )}
                         </label>
@@ -289,38 +370,38 @@ export default function AuditModules({ onGraphResult, onSelectTender }) {
                   )}
 
                   {/* Action Buttons */}
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={() =>
                         setExpandedCypher((prev) => ({ ...prev, [qid]: !prev[qid] }))
                       }
-                      className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 hover:text-slate-900"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 hover:text-blue-700 transition-colors"
                     >
                       <Code2 className="h-3.5 w-3.5" />
-                      {isExpanded ? 'Sembunyikan Cypher' : 'Inspect / Edit Cypher Live'}
+                      <span>{isExpanded ? 'Tutup Editor Cypher' : 'Inspect / Edit Cypher Live'}</span>
                     </button>
 
                     <button
                       type="button"
                       disabled={runningId === qid}
                       onClick={() => handleRunQuery(qid)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-blue-700 text-white text-[11px] font-semibold transition-colors shadow-sm disabled:opacity-50"
                     >
                       <Play className="h-3 w-3 fill-current" />
-                      {runningId === qid ? 'Memproses...' : 'Run Query & Highlight Graph'}
+                      <span>{runningId === qid ? 'Memproses...' : 'Run & Highlight Graph'}</span>
                     </button>
                   </div>
 
                   {/* Expandable Live Cypher Box */}
                   {isExpanded && (
-                    <div className="mt-3 bg-slate-900 rounded-lg p-3 space-y-2">
+                    <div className="mt-2.5 bg-slate-900 rounded-lg p-2.5 space-y-2 border border-slate-700">
                       <textarea
                         value={cypherDrafts[qid] ?? q.cypher}
                         onChange={(e) =>
                           setCypherDrafts((prev) => ({ ...prev, [qid]: e.target.value }))
                         }
-                        rows={7}
+                        rows={6}
                         spellCheck={false}
                         className="cypher-editor w-full rounded bg-slate-950 border border-slate-700 p-2 text-[11px] text-emerald-300 focus:outline-none focus:border-blue-500"
                       />
@@ -333,7 +414,7 @@ export default function AuditModules({ onGraphResult, onSelectTender }) {
                           className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-white"
                         >
                           <RotateCcw className="h-3 w-3" />
-                          Reset Asli
+                          <span>Reset Asli</span>
                         </button>
                         <button
                           type="button"
@@ -342,13 +423,13 @@ export default function AuditModules({ onGraphResult, onSelectTender }) {
                             handleRunLiveCypher(
                               cypherDrafts[qid] ?? q.cypher,
                               qParams,
-                              `${q.title} (Edited Live)`
+                              `${q.title} (Live Edit)`
                             )
                           }
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold"
                         >
-                          <Play className="h-3 w-3" />
-                          Jalankan Cypher Editan
+                          <Play className="h-3 w-3 fill-current" />
+                          <span>Jalankan Cypher Editan</span>
                         </button>
                       </div>
                     </div>
@@ -360,53 +441,85 @@ export default function AuditModules({ onGraphResult, onSelectTender }) {
         )}
 
         {/* Query Results Data Table */}
-        {activeQueryResult && (
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-3.5 py-2.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        {activeQueryResult ? (
+          <div className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm min-w-0">
+            <div className="px-3 py-2 bg-slate-100/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-xs font-bold text-slate-800 truncate">
                   {activeQueryResult.title}
                 </p>
-                <p className="text-[11px] text-slate-500">
-                  {activeQueryResult.row_count} baris hasil &bull; Engine:{' '}
-                  <span className="font-mono text-slate-700">{activeQueryResult.engine}</span>
+                <p className="text-[10px] text-slate-500 truncate">
+                  <span className="font-semibold text-slate-700">{filteredRecords.length}</span>
+                  {tableFilter ? ` / ${activeQueryResult.row_count}` : ''} baris &bull; Klik baris untuk sorot graf
                 </p>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1 bg-white border border-slate-300 rounded-md px-2 py-0.5">
+                  <Search className="h-3 w-3 text-slate-400" />
+                  <input
+                    type="text"
+                    value={tableFilter}
+                    onChange={(e) => setTableFilter(e.target.value)}
+                    placeholder="Filter tabel..."
+                    className="text-[11px] w-24 sm:w-28 focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  disabled={!filteredRecords.length}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-slate-300 hover:bg-slate-50 text-[10px] font-semibold text-slate-700 disabled:opacity-40"
+                  title="Unduh hasil tabel sebagai CSV"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>CSV</span>
+                </button>
               </div>
             </div>
 
-            {activeQueryResult.records.length === 0 ? (
+            {filteredRecords.length === 0 ? (
               <div className="p-5 text-center text-xs text-slate-500">
-                Tidak ada data yang cocok dengan parameter saat ini.
+                Tidak ada data yang cocok dengan filter atau parameter saat ini.
               </div>
             ) : (
-              <div className="overflow-x-auto max-h-[340px]">
+              <div className="w-full overflow-x-auto overflow-y-auto max-h-[420px]">
                 <table className="w-full text-[11px] text-left border-collapse">
-                  <thead className="bg-slate-50 sticky top-0 border-b border-slate-200 z-10">
+                  <thead className="bg-slate-50 sticky top-0 border-b border-slate-200 z-10 shadow-[0_1px_0_0_#e2e8f0]">
                     <tr>
                       {columns.map((col) => (
                         <th
                           key={col}
-                          className="px-3 py-2 font-semibold text-slate-600 uppercase tracking-wider whitespace-nowrap"
+                          className={`px-2.5 py-2 font-semibold text-slate-600 uppercase tracking-wider whitespace-nowrap text-[10px] ${
+                            isCurrencyColumn(col) ? 'text-right' : ''
+                          }`}
                         >
                           {col.replace(/_/g, ' ')}
                         </th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 bg-white">
-                    {activeQueryResult.records.map((row, idx) => (
-                      <tr key={idx} className="hover:bg-slate-50/90">
+                  <tbody className="divide-y divide-slate-100 bg-white">
+                    {filteredRecords.map((row, idx) => (
+                      <tr
+                        key={idx}
+                        onClick={() => handleRowClick(row)}
+                        className="odd:bg-white even:bg-slate-50/50 hover:bg-blue-50/70 transition-colors cursor-pointer"
+                      >
                         {columns.map((col) => {
                           const rawVal = row[col];
                           const formatted = formatCellValue(col, rawVal);
 
                           if (col === 'kode_rup' && typeof rawVal === 'string') {
                             return (
-                              <td key={col} className="px-3 py-2 whitespace-nowrap">
+                              <td key={col} className="px-2.5 py-2 whitespace-nowrap">
                                 <button
                                   type="button"
-                                  onClick={() => onSelectTender && onSelectTender(rawVal)}
-                                  className="font-mono font-semibold text-blue-600 hover:underline"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onSelectTender && onSelectTender(rawVal);
+                                  }}
+                                  className="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200 font-mono font-semibold text-blue-700 hover:bg-blue-100 transition-colors"
                                   title="Klik untuk inspeksi ego-network tender ini"
                                 >
                                   {rawVal}
@@ -417,7 +530,7 @@ export default function AuditModules({ onGraphResult, onSelectTender }) {
 
                           if (col === 'kategori_risiko') {
                             return (
-                              <td key={col} className="px-3 py-2 whitespace-nowrap">
+                              <td key={col} className="px-2.5 py-2 whitespace-nowrap">
                                 <span
                                   className={`px-2 py-0.5 rounded border text-[10px] font-bold ${
                                     RISK_BADGE[rawVal] || 'bg-slate-100 text-slate-700'
@@ -438,12 +551,12 @@ export default function AuditModules({ onGraphResult, onSelectTender }) {
                                 ? 'bg-amber-500'
                                 : 'bg-emerald-500';
                             return (
-                              <td key={col} className="px-3 py-2 whitespace-nowrap">
+                              <td key={col} className="px-2.5 py-2 whitespace-nowrap">
                                 <div className="flex items-center gap-2">
                                   <span className="font-mono font-bold text-slate-900 w-6">
                                     {score}
                                   </span>
-                                  <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                  <div className="w-14 h-1.5 bg-slate-200 rounded-full overflow-hidden">
                                     <div
                                       className={`h-full ${barColor}`}
                                       style={{ width: `${Math.min(100, score)}%` }}
@@ -456,7 +569,7 @@ export default function AuditModules({ onGraphResult, onSelectTender }) {
 
                           if (Array.isArray(formatted)) {
                             return (
-                              <td key={col} className="px-3 py-2 min-w-[180px]">
+                              <td key={col} className="px-2.5 py-2 min-w-[170px]">
                                 <div className="flex flex-wrap gap-1">
                                   {formatted.map((item, i) => (
                                     <span
@@ -474,7 +587,9 @@ export default function AuditModules({ onGraphResult, onSelectTender }) {
                           return (
                             <td
                               key={col}
-                              className="px-3 py-2 text-slate-800 whitespace-nowrap max-w-[260px] truncate"
+                              className={`px-2.5 py-2 text-slate-800 whitespace-nowrap max-w-[230px] truncate ${
+                                isCurrencyColumn(col) ? 'text-right font-mono font-medium' : ''
+                              }`}
                               title={String(formatted)}
                             >
                               {formatted}
@@ -487,6 +602,10 @@ export default function AuditModules({ onGraphResult, onSelectTender }) {
                 </table>
               </div>
             )}
+          </div>
+        ) : (
+          <div className="border border-dashed border-slate-300 rounded-xl p-5 text-center text-xs text-slate-500 bg-slate-50/50">
+            Pilih salah satu kueri di atas lalu klik <strong className="text-slate-700">Run &amp; Highlight Graph</strong> untuk melihat tabel hasil forensik dan subgrafnya.
           </div>
         )}
       </div>

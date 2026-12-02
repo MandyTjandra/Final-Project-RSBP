@@ -1,12 +1,14 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   AlertOctagon,
+  ArrowRight,
   Building2,
   CheckCircle2,
   ExternalLink,
   FileText,
   Layers,
   MapPin,
+  Network,
   Trophy,
   UserCheck,
   X,
@@ -36,11 +38,37 @@ function getNodeIcon(labels = []) {
 
 export default function TenderInspector({
   selectedNode,
+  fullGraph,
   tenderDetail,
   loadingTender,
   onClose,
+  onSelectNode,
   onInspectTender,
 }) {
+  const connectedNeighbors = useMemo(() => {
+    if (!selectedNode || !fullGraph?.links || !fullGraph?.nodes) return [];
+    const nodeMap = new Map(fullGraph.nodes.map((n) => [n.id, n]));
+    const items = [];
+    for (const l of fullGraph.links) {
+      const s = typeof l.source === 'object' ? l.source.id : l.source;
+      const t = typeof l.target === 'object' ? l.target.id : l.target;
+      if (s === selectedNode.id && nodeMap.has(t)) {
+        items.push({
+          link: l,
+          direction: 'out',
+          node: nodeMap.get(t),
+        });
+      } else if (t === selectedNode.id && nodeMap.has(s)) {
+        items.push({
+          link: l,
+          direction: 'in',
+          node: nodeMap.get(s),
+        });
+      }
+    }
+    return items;
+  }, [selectedNode, fullGraph]);
+
   if (!selectedNode && !tenderDetail) return null;
 
   const nodeLabels = selectedNode?.labels || [];
@@ -58,7 +86,7 @@ export default function TenderInspector({
           </div>
           <div className="min-w-0">
             <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
-              Inspektor Node &amp; Bukti Forensik
+              Inspektor Node &amp; Penelusuran Graf
             </p>
             <h2 className="text-sm font-bold text-white truncate">
               {selectedNode?.name || tenderDetail?.tender?.nama_paket || 'Detail Entitas'}
@@ -167,6 +195,57 @@ export default function TenderInspector({
           </div>
         )}
 
+        {/* Interactive 1-Hop Graph Traversal (walk neighbors directly!) */}
+        {connectedNeighbors.length > 0 && (
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2 flex items-center gap-1.5">
+              <Network className="h-3.5 w-3.5 text-blue-600" />
+              Koneksi Graf Langsung ({connectedNeighbors.length})
+            </h3>
+            <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+              {connectedNeighbors.map(({ link, direction, node }) => (
+                <button
+                  key={`${link.id}-${node.id}`}
+                  type="button"
+                  onClick={() => onSelectNode && onSelectNode(node)}
+                  className={`w-full text-left rounded-lg border px-3 py-2 text-xs transition-colors flex items-center justify-between gap-2 ${
+                    link.suspicious
+                      ? 'bg-rose-50/60 border-rose-200 hover:bg-rose-100/70'
+                      : 'bg-slate-50/60 border-slate-200 hover:bg-blue-50/70'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`font-mono text-[10px] font-semibold ${
+                          link.suspicious ? 'text-rose-700' : 'text-slate-600'
+                        }`}
+                      >
+                        {direction === 'out' ? '→' : '←'} [:{link.type}]
+                      </span>
+                      {link.properties?.hubungan && (
+                        <span className="text-[10px] text-rose-700 font-medium">
+                          ({link.properties.hubungan})
+                        </span>
+                      )}
+                      {link.properties?.persentase_kontrak && (
+                        <span className="text-[10px] text-rose-700 font-medium">
+                          ({link.properties.persentase_kontrak}%)
+                        </span>
+                      )}
+                    </div>
+                    <p className="font-semibold text-slate-900 truncate mt-0.5">{node.name}</p>
+                    <p className="text-[10px] text-slate-500 font-mono truncate">
+                      {node.primaryLabel}
+                    </p>
+                  </div>
+                  <ArrowRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Tender Bid Comparison */}
         {loadingTender && (
           <div className="text-xs text-slate-500 py-4 text-center">
@@ -208,7 +287,14 @@ export default function TenderInspector({
                       </div>
                       <p className="text-[11px] text-slate-500 mt-0.5">
                         Berdiri {bid.tahun_berdiri} &bull; {bid.kualifikasi_usaha} &bull;{' '}
-                        <span className={bid.tipe_gedung?.includes('Virtual') || bid.tipe_gedung?.includes('Ruko') ? 'text-rose-600 font-medium' : ''}>
+                        <span
+                          className={
+                            bid.tipe_gedung?.includes('Virtual') ||
+                            bid.tipe_gedung?.includes('Ruko')
+                              ? 'text-rose-600 font-medium'
+                              : ''
+                          }
+                        >
                           {bid.tipe_gedung}
                         </span>
                       </p>
