@@ -1,0 +1,65 @@
+labels,id_individu,nama,nik_hash
+Aktor;Individu;PejabatPengadaan,IND-PPK-01,"Ir. Hendra Wijaya, M.T.",8f9213e7f9c4f559
+Aktor;Individu;PejabatPengadaan,IND-PPK-02,"Drs. Bambang Sutrisno, M.Si.",b9025de5467284af
+Aktor;Individu;PejabatPengadaan,IND-PPK-03,Dra. Ratna Kusumawardhani,5703f99e11b49da8
+Aktor;Individu;PejabatPengadaan,IND-PPK-04,"dr. Agus Prasetiyo, MARS",32ae9ea9351ce363
+Aktor;Individu;PejabatPengadaan,IND-PPK-05,"Ahmad Fauzi Rahman, S.T., M.Sc.",ceb2538b9ea6b2c3
+Aktor;Individu;PejabatPengadaan,IND-PPK-06,"Sri Wahyuningsih, S.E., M.M.",ae5e5941116207ef
+Aktor;Individu;PejabatPengadaan,IND-PPK-07,"Ir. Budi Santoso, M.Eng.",90ba4c14dfcae512
+Aktor;Individu;PejabatPengadaan,IND-PPK-08,"Dedi Kurniawan, S.Kom., M.TI.",79545f7e6ddb82cb
+Aktor;Individu;PejabatPengadaan,IND-PPK-09,Ir. Gunawan Wibisono,1e3534f832ff77ad
+Aktor;Individu;PejabatPengadaan,IND-PPK-10,"Nuning Setiawati, S.Kom., M.M.",ef43414b65947575
+Aktor;Individu;PejabatPengadaan,IND-PPK-11,"Haryanto Nugroho, S.T.",8b5733e077242aea
+Aktor;Individu;PejabatPengadaan,IND-PPK-12,"Dr. Kartika Sari Dewi, M.Kom.",3c6a58f3f5556d8f
+Aktor;Individu;Direktur,IND-001,Hartono Salim,9e539f5ea0e0666b
+Aktor;Individu;Komisaris,IND-002,Dewi Kartika Sari,6a52ef40a9a40585
+Aktor;Individu;Direktur,IND-003,Rudi Hartawan,87fe80b6a985f024
+Aktor;Individu;Direktur,IND-004,Surya Dharma Putra,da90870832b88e88
+Aktor;Individu;Komisaris,IND-005,Lestari Wijaya,ca6dc056622bc3bc
+Aktor;Individu;Direktur,IND-006,Asep Saepudin,b2ae854029f1d832
+Aktor;Individu;Komisaris,IND-007,Taufik Hidayatullah,ce80a6f5dc864867
+Aktor;Individu;Direktur,IND-008,Rina Marlina,e5f0961af43d6e46
+Aktor;Individu;Direktur,IND-009,Dian Permana,d333f52345034be1
+Aktor;Individu;Direktur,IND-010,Kevin Pratama,fb8c3f517b8dcd7d
+Aktor;Individu;Komisaris,IND-011,Jessica Tanuwijaya,b3fda595a80eb83f
+Aktor;Individu;Direktur,IND-012,Fajar Nugroho,0745d0c104f73ed6
+Aktor;Individu;Direktur,IND-013,Bambang Eko Prasetyo,3e709214449e5cc2
+Aktor;Individu;Direktur,IND-014,Slamet Riyadi,8f06fbd499fd6139
+Aktor;Individu;Direktur,IND-015,Wahyu Utomo,d10ecef745e6164f
+Aktor;Individu;Komisaris,IND-016,Hadi Sucipto,21a0e729a63e970d
+Aktor;Individu;Direktur,IND-017,Reza Pahlevi,a9185f0749bf34f2
+Aktor;Individu;Direktur,IND-018,Andika Mahendra,7878f2c1c65178b9
+Aktor;Individu;Direktur,IND-019,Nadia Putri Larasati,8354b345b264f784
+Aktor;Individu;Komisaris,IND-020,Yusuf Mansyuruddin,269facb637676500
+Aktor;Individu;Direktur,IND-021,Joko Susilo,1566766fb8a76f89
+Aktor;Individu;Direktur,IND-022,Mochammad Ilham,4304b49991fe3d09
+Aktor;Individu;Direktur,IND-023,Arif Budiman,d2408a769420ca8f
+Aktor;Individu;Direktur,IND-024,Teguh Santosa,e314aee393b6c67c
+Aktor;Individu;Direktur,IND-025,Bagus Prakoso,2674f0d767f0a0e1
+Aktor;Individu;Direktur,IND-026,Rendra Gunawan,6ecce341790b4743
+Aktor;Individu;Direktur,IND-027,Ir. Darmawan Putra,c4522ff34548c934
+Aktor;Individu;Direktur,IND-028,Dra. Siti Aminah,547eea7eb4960e49
+Aktor;Individu;Direktur,IND-029,"Bayu Anggara, S.T.",0b5edb6447b67bd6
+Aktor;Individu;Direktur,IND-030,"Ratna Sari Dewi, S.Kom.",0c1fa36f82d16feb
+Aktor;Individu;Direktur,IND-031,"Hendra Gunawan, S.T.",9b8f977c1de9f356
+Aktor;Individu;Direktur,IND-032,"Maya Puspita, M.T.",efeddebcc1c2f8be
+Aktor;Individu;Direktur,IND-033,"Galih Permadi, S.T.",a992e4d1df4ac985
+Aktor;Individu;Direktur,IND-034,"Anisa Rahmawati, S.Kom.",53bf7d86f1baebd9
+Aktor;Individu;Direktur,IND-035,"Eko Wahyudi, S.T.",a3aabffe13f338a4
+Aktor;Individu;Direktur,IND-036,"Yudi Prasetya, S.T.",e53ad0bfbe1c251a
+Aktor;Individu;Direktur,IND-037,"Wulan Handayani, S.Kom.",ae5c3b5ed793e9c4
+Aktor;Individu;Direktur,IND-038,"Firman Syahputra, M.T.",09c688d75239880e
+Aktor;Individu;Direktur,IND-039,"Rizky Ramadhan, S.Kom.",f064f17c90fbdbc9
+Aktor;Individu;Direktur,IND-040,"Nurul Hidayah, S.T.",a971903ead1af789
+Aktor;Individu;Direktur,IND-041,"Agung Nugraha, M.T.",eb04383a85f6f79e
+Aktor;Individu;Direktur,IND-042,"Putri Amelia, S.Kom.",3dca77033e3692b6
+Aktor;Individu;Direktur,IND-043,"Satria Wibawa, S.T.",cdbf3f2c3480d50e
+Aktor;Individu;Direktur,IND-044,"Dina Kartikasari, S.T.",c38459fb592b1cc5
+Aktor;Individu;Direktur,IND-045,"Irfan Hakim, S.Kom.",20634123b3ee3206
+Aktor;Individu;Komisaris,IND-046,Prof. Suharto Hadi,a7d794c4b9e8bc43
+Aktor;Individu;Komisaris,IND-047,Ir. Kusuma Wardana,55aaf9a2605b6745
+Aktor;Individu;Komisaris,IND-048,Drs. Mulyadi,f1ac3ba3c53e04dc
+Aktor;Individu;Komisaris,IND-049,Hj. Rahmawati,c486307883f58340
+Aktor;Individu;Komisaris,IND-050,Ir. Hermawan Susanto,b340731aca36ee84
+Aktor;Individu;Komisaris,IND-051,Dra. Endang Sulistyowati,9cb7e73b7010896f
+Aktor;Individu;Komisaris,IND-052,H. Ahmad Zaini,001e1623bef40d42
