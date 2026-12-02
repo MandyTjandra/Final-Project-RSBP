@@ -28,6 +28,7 @@ OCDS_CANDIDATE_URLS = [
 BASE_DIR = Path(__file__).resolve().parent
 CSV_DIR = BASE_DIR / "csv"
 CYPHER_PATH = BASE_DIR / "seed_neo4j.cypher"
+DESKTOP_CYPHER_PATH = BASE_DIR / "seed_neo4j_desktop.cypher"
 
 
 def sha256_short(val: str) -> str:
@@ -672,6 +673,34 @@ def write_outputs(nodes: list[dict[str, Any]], rels: list[dict[str, Any]]) -> No
 
     CYPHER_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
+    # 1B. Write seed_neo4j_desktop.cypher (single CREATE block for Neo4j Desktop Browser)
+    desktop_lines: list[str] = [
+        "// ============================================================================",
+        "// AuditLPSE: Skrip Seed Khusus Neo4j Desktop / Neo4j Browser",
+        f"// Nodes: {len(nodes)} | Relationships: {len(rels)}",
+        "// Catatan: Jalankan Blok 1 (atau langsung Blok 2) di Neo4j Browser.",
+        "// ============================================================================",
+        "",
+        "// --- BLOK 1 (Opsional): Jalankan jika Multi-Statement Query Editor aktif ---",
+        "// CREATE CONSTRAINT constraint_instansi IF NOT EXISTS FOR (n:InstansiPemerintah) REQUIRE n.kode_satker IS UNIQUE;",
+        "// CREATE CONSTRAINT constraint_alamat IF NOT EXISTS FOR (n:AlamatKantor) REQUIRE n.id_alamat IS UNIQUE;",
+        "// CREATE CONSTRAINT constraint_individu IF NOT EXISTS FOR (n:Individu) REQUIRE n.id_individu IS UNIQUE;",
+        "// CREATE CONSTRAINT constraint_penyedia IF NOT EXISTS FOR (n:Penyedia) REQUIRE n.id_penyedia IS UNIQUE;",
+        "// CREATE CONSTRAINT constraint_tender IF NOT EXISTS FOR (n:PaketTender) REQUIRE n.kode_rup IS UNIQUE;",
+        "",
+        "// --- BLOK 2: 1 Query Tunggal (Copy-Paste langsung ke Neo4j Browser & klik Play) ---",
+        "CREATE",
+    ]
+    create_items: list[str] = []
+    for n in nodes:
+        label_str = ":" + ":".join(n["labels"])
+        create_items.append(f"  ({n['var']}{label_str} {format_props(n['props'])})")
+    for r in rels:
+        props_str = f" {format_props(r['props'])}" if r["props"] else ""
+        create_items.append(f"  ({r['src']})-[:{r['type']}{props_str}]->({r['dst']})")
+    desktop_lines.append(",\n".join(create_items) + ";")
+    DESKTOP_CYPHER_PATH.write_text("\n".join(desktop_lines) + "\n", encoding="utf-8")
+
     buckets: dict[str, list[dict[str, Any]]] = {
         "instansi": [],
         "alamat": [],
@@ -733,6 +762,7 @@ def write_outputs(nodes: list[dict[str, Any]], rels: list[dict[str, Any]]) -> No
     print(f"[Dataset] Distinct Rel Types ({len(unique_rel_types)}): {', '.join(unique_rel_types)}")
     print(f"[Dataset] Distinct Properties ({len(unique_props)}): {', '.join(unique_props)}")
     print(f"[Output] Wrote {CYPHER_PATH}")
+    print(f"[Output] Wrote {DESKTOP_CYPHER_PATH}")
     print(f"[Output] Wrote CSVs to {CSV_DIR}")
 
 

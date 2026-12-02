@@ -103,6 +103,45 @@ Dokumentasi Swagger API tersedia di: **http://localhost:8000/docs**
 
 ---
 
+## Opsi 3: Menjalankan dengan Neo4j Desktop 2.x (Untuk Semua Anggota Kelompok)
+
+Opsi ini cocok agar seluruh anggota kelompok dapat langsung membuka database yang sama di laptop masing-masing menggunakan **Neo4j Desktop 2.x** (tampilan baru dengan menu **Instances** & **Studio -> Query**):
+
+### A. Memuat Database dari File Dump (`database/dump/audit-lpse.dump`)
+1. Clone / pull repository ini di perangkat masing-masing.
+2. Buka **Neo4j Desktop 2.x**, masuk ke project Anda (misal `FINAL PROJECT RSBP`).
+3. Klik tombol **`+ Create ▾`** &rarr; pilih **Import from dump** / **Create from dump** (atau klik `⋯` pada instance &rarr; **Load dump**), lalu arahkan ke file:
+   ```text
+   audit-lpse/database/dump/audit-lpse.dump
+   ```
+   *(Jika versi Neo4j Desktop Anda berbeda dengan versi dump, gunakan Cara B di bawah yang kompatibel untuk semua versi Neo4j 5.x / 2025.x).*
+4. Set password instance (disarankan `auditlpse123` agar cocok dengan template `.env.example`), lalu klik **Start** hingga statusnya hijau (**Running**).
+
+### B. Alternatif Memuat Database via Skrip Cypher / Python (Universal)
+1. Klik **`+ Create ▾`** &rarr; **Local instance**, beri nama `audit-lpse`, password `auditlpse123`, lalu klik **Start**.
+2. *(Opsional)* Install plugin **APOC** dan **Graph Data Science** jika tersedia; jika tidak dipasang pun backend otomatis memakai **Pure-Cypher + Brandes/Union-Find Reasoner**.
+3. Pilih salah satu metode pengisian data:
+   - **Lewat UI Neo4j Desktop:** Klik menu **Studio &rarr; Query** di sidebar kiri, salin seluruh isi [database/seed_neo4j_desktop.cypher](database/seed_neo4j_desktop.cypher) (1 query `CREATE` tunggal), paste ke editor, lalu klik **Run**.
+   - **Lewat Python:** Jalankan `python database/seed_runner.py` setelah `backend/.env` diatur.
+
+### C. Menjalankan Web Aplikasi Setelah Database Neo4j Desktop Aktif
+1. Salin `backend/.env.example` menjadi `backend/.env` (pastikan `NEO4J_URI=bolt://localhost:7687`, `NEO4J_USER=neo4j`, dan `NEO4J_PASSWORD=auditlpse123`).
+2. **Terminal 1 (Backend FastAPI):**
+   ```bash
+   cd audit-lpse/backend
+   # Aktifkan venv atau install requirements: pip install -r requirements.txt
+   uvicorn main:app --reload --port 8000
+   ```
+3. **Terminal 2 (Frontend React Vite):**
+   ```bash
+   cd audit-lpse/frontend
+   npm install
+   npm run dev
+   ```
+4. Buka browser di **http://localhost:5173** — pastikan badge di kanan atas bertuliskan **Neo4j Terhubung (175N / 389R)**.
+
+---
+
 ## Daftar 8 Kueri Vital & Pembagian Modul Tim
 
 | Modul | Anggota | Kueri | Fokus Deteksi |
