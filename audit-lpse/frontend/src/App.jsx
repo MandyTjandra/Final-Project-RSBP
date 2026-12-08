@@ -25,16 +25,29 @@ export default function App() {
     setLoadingDashboard(true);
     setBackendError('');
     try {
-      const [h, s, t, g] = await Promise.all([
+      const [hRes, sRes, tRes, gRes] = await Promise.allSettled([
         api.getHealth(),
         api.getStats(),
         api.getTenders(),
         api.getGraphOverview(450),
       ]);
-      setHealth(h);
-      setStats(s);
-      setTenders(t.tenders || []);
-      setFullGraph(g.graph || { nodes: [], links: [] });
+
+      const errors = [];
+      if (hRes.status === 'fulfilled') setHealth(hRes.value);
+      else errors.push(hRes.reason?.message);
+
+      if (sRes.status === 'fulfilled') setStats(sRes.value);
+      else errors.push(sRes.reason?.message);
+
+      if (tRes.status === 'fulfilled') setTenders(tRes.value.tenders || []);
+      else errors.push(tRes.reason?.message);
+
+      if (gRes.status === 'fulfilled') setFullGraph(gRes.value.graph || { nodes: [], links: [] });
+      else errors.push(gRes.reason?.message);
+
+      if (errors.length > 0) {
+        setBackendError(errors.filter(Boolean)[0] || 'Sebagian data Neo4j belum termuat.');
+      }
     } catch (err) {
       setBackendError(err.message || 'Gagal terhubung ke Backend FastAPI.');
     } finally {
@@ -45,6 +58,15 @@ export default function App() {
   useEffect(() => {
     loadInitialData();
   }, [loadInitialData]);
+
+  // Auto-retry once after 3s if Neo4j was still booting on initial page open
+  useEffect(() => {
+    if (health === null || health?.neo4j?.connected) return;
+    const timer = setTimeout(() => {
+      loadInitialData();
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [health, loadInitialData]);
 
   const handleInspectTender = useCallback(async (kodeRup, existingNode = null) => {
     if (!kodeRup) return;
