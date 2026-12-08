@@ -210,7 +210,18 @@ Buka browser dan kunjungi:
 
 ---
 
-## 5. Daftar Pustaka
+## 5. Sumber Data &amp; Credit
+
+Dataset dalam proyek ini mengacu pada standar data pengadaan terbuka Indonesia dengan kredit kepada repositori dan sumber berikut:
+
+- **OpenDataLabJakarta / `ocds-indonesia`** — https://github.com/OpenDataLabJakarta/ocds-indonesia  
+  Repositori sumber terbuka yang dikelola oleh **Open Data Lab Jakarta** berisi data pengadaan publik Indonesia (LPSE) yang telah dipetakan ke format **Open Contracting Data Standard (OCDS)** (lisensi **ODC-ODbL**). Skrip `database/generate_dataset.py` mengacu pada struktur OCDS dari repositori ini sebagai dasar referensi pengadaan Indonesia, kemudian menggabungkannya dengan templat paket tender LPSE terkalibrasi serta pola anomali kolusi sintetis untuk keperluan pengujian dan demonstrasi forensik.
+- **Open Contracting Partnership (OCDS Standard)** — https://standard.open-contracting.org/  
+  Spesifikasi skema standar kontrak terbuka untuk pemetaan entitas pengadaan publik (`InstansiPemerintah`, `PaketTender`, `Penyedia`, nilai penawaran, dan kontrak).
+
+---
+
+## 6. Daftar Pustaka
 
 1. **Lyra, M. S., Damásio, B., Pinheiro, F. L., &amp; Bação, F. (2022).** *Fraud, corruption, and collusion in public procurement activities: a systematic literature review on data-driven methods.* **Applied Network Science**, 7(1).
 2. **Chassang, S., Kawai, K., Nakabayashi, J., &amp; Ortner, J. (2022).** *Robust Screens for Noncompetitive Bidding in Procurement Auctions.* **Econometrica**, 90(1), 315–346.
@@ -218,5 +229,5 @@ Buka browser dan kunjungi:
 4. **Villamil, F., &amp; Kertész, J. (2025).** *Recurrent losers: A network approach to cover-bidding patterns in public procurement.* **arXiv / Network Science**.
 5. **Baránek, B., Musolff, L., &amp; Titl, V. (2021–2025).** *Detection of Collusive Networks in E-procurement.* Working Paper / Empirical Procurement Analytics.
 6. **Neo4j, Inc.** *Neo4j Cypher Manual &amp; Neo4j Graph Data Science (GDS) Library Documentation (v5 / v2.13).* https://neo4j.com/docs/
-7. **Open Contracting Partnership &amp; OpenDataLab Jakarta.** *Open Contracting Data Standard (OCDS) — Indonesia Procurement Data.* https://standard.open-contracting.org/
+7. **Open Data Lab Jakarta &amp; Open Contracting Partnership.** *OCDS Indonesia Public Procurement Dataset (`OpenDataLabJakarta/ocds-indonesia`).* https://github.com/OpenDataLabJakarta/ocds-indonesia | https://standard.open-contracting.org/
 8. **FastAPI &amp; React Force Graph Documentation.** https://fastapi.tiangolo.com/ | https://github.com/vasturiano/react-force-graph

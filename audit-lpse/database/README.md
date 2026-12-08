@@ -85,3 +85,9 @@ Setelah Neo4j di perangkat Anda berstatus **Running** dan berisi 175 node &amp; 
    - **Terminal 1 (Backend):** `cd audit-lpse/backend` &rarr; `uvicorn main:app --reload --port 8000`
    - **Terminal 2 (Frontend):** `cd audit-lpse/frontend` &rarr; `npm run dev`
 3. Buka **http://localhost:5173** di browser.
+
+---
+
+## Sumber Data &amp; Credit
+
+- **OpenDataLabJakarta / `ocds-indonesia`** (https://github.com/OpenDataLabJakarta/ocds-indonesia, lisensi **ODC-ODbL**): Referensi dataset pengadaan publik Indonesia (LPSE) berformat *Open Contracting Data Standard (OCDS)* yang digunakan sebagai acuan dalam `generate_dataset.py` bersama templat LPSE terkalibrasi dan skenario kolusi sintetis.
