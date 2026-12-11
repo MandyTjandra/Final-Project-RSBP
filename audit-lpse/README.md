@@ -185,18 +185,18 @@ Buka browser dan kunjungi:
 
 ---
 
-## 4. Daftar 8 Kueri Vital & Pembagian Modul Tim
+## 4. Daftar 8 Kueri Vital &amp; Fokus Relasi Graf (4 Anggota Tim)
 
-| Modul | Anggota | Kueri &amp; Endpoint | Pertanyaan Bisnis / Fokus Deteksi |
-|---|---|---|---|
-| **Cover Bidding** | Anggota 1 | **Q1** (`/api/queries/1`) | Mendeteksi tender dengan &ge; 2 peserta yang berbagi `:Direktur`, `:Komisaris`, pemegang saham, atau `:AlamatKantor` bersama |
-| **Cover Bidding** | Anggota 1 | **Q2** (`/api/queries/2`) | Mendeteksi pasangan terafiliasi dengan jarak `selisih_hps_persen` &lt; `threshold` (default `1.5%`) sebagai indikasi persaingan semu |
-| **Bid Rotation** | Anggota 2 | **Q3** (`/api/queries/3`) | Mendeteksi klaster vendor terafiliasi yang berpartisipasi bersama di &ge; 3 tender pada instansi yang sama dan bergantian menang secara siklikal |
-| **Bid Rotation** | Anggota 2 | **Q4** (`/api/queries/4`) | Mendeteksi peserta pendamping serial (*puppet bidder*) dengan &ge; 5 penawaran, 0 kemenangan, dan *co-occurrence* &gt; 80% dengan klaster pemenang |
-| **Conflict &amp; Subkon** | Anggota 3 | **Q5** (`/api/queries/5`) | Menemukan `shortestPath` (1–3 hop) hubungan kekeluargaan antara `:PejabatPengadaan` (PPK) dan pengurus/pemegang saham vendor pemenang |
-| **Conflict &amp; Subkon** | Anggota 3 | **Q6** (`/api/queries/6`) | Mendeteksi pemenang tender yang mensubkontrakkan &gt; 60% nilai kontrak kepada peserta yang kalah pada tender yang sama (*pass-through*) |
-| **Risk &amp; Clean Vendors** | Anggota 4 | **Q7** (`/api/queries/7`) | Menghitung **Fraud Risk Score (0–100)** menggabungkan ukuran klaster **WCC**, **Betweenness Centrality** pengurus, anomali ko-bidding/subkon/COI, dan perusahaan baru (&ge; 2024) pemenang kontrak besar |
-| **Risk &amp; Clean Vendors** | Anggota 4 | **Q8** (`/api/queries/8`) | Merekomendasikan vendor mapan (`tahun_berdiri < 2020`) dengan **0 jalur afiliasi** untuk benchmarking HPS yang sehat |
+| Modul | Anggota | Kueri &amp; Endpoint | Pertanyaan Bisnis &amp; Fokus Relasi | Penalaran &amp; Pola Jalur Graf |
+|---|---|---|---|---|
+| **Cover Bidding** | Anggota 1 | **Q1** (`/api/queries/1`) | Bagaimana pola relasi tersembunyi (`:MENJABAT_DI`, `:MEMILIKI_SAHAM`, `:BERKANTOR_DI`) yang menghubungkan &ge; 2 penyedia pada paket tender yang sama? | *2-Hop Shared Entity Traversal* (`v1-[:MENGAJUKAN_PENAWARAN]->t<-v2` &amp; `v1-[r1]-(shared)-[r2]-v2`) |
+| **Cover Bidding** | Anggota 1 | **Q2** (`/api/queries/2`) | Pasangan penyedia terafiliasi mana yang mengajukan relasi `:MENGAJUKAN_PENAWARAN` dengan jarak selisih HPS sangat rapat (&lt; `1.5%`) sebagai simulasi persaingan semu? | *Affiliated Bidding Triangle* (segitiga relasi penawaran + relasi afiliasi) |
+| **Bid Rotation** | Anggota 2 | **Q3** (`/api/queries/3`) | Bagaimana rantai relasi `[:MENGADAKAN]`, `[:MENGAJUKAN_PENAWARAN]`, dan `[:MEMENANGKAN]` membentuk siklus giliran pemenang lintas-tahun di bawah satu `:Individu` pengendali? | *Multi-Hop Cyclic Rotation Path* (urutan kronologis relasi `:MEMENANGKAN`) |
+| **Bid Rotation** | Anggota 2 | **Q4** (`/api/queries/4`) | Penyedia mana yang hanya memiliki relasi `:MENGAJUKAN_PENAWARAN` tanpa `:MEMENANGKAN` (&ge; 5 tender) dan jalurnya &gt; 80% selalu beririsan serta terafiliasi dengan klaster pemenang? | *Co-Bidding Companion Graph Pattern* (irisan jalur tender + relasi saham/pengurus) |
+| **Conflict &amp; Subkon** | Anggota 3 | **Q5** (`/api/queries/5`) | Bagaimana jalur terpendek relasi `:TERAFILIASI_KELUARGA` (1–3 hop) yang menghubungkan `:PejabatPengadaan` (PPK) dengan pengurus/pemegang saham pemenang? | *Shortest Path* (`shortestPath((ppk)-[:TERAFILIASI_KELUARGA*1..3]-(aktor))`) |
+| **Conflict &amp; Subkon** | Anggota 3 | **Q6** (`/api/queries/6`) | Pada paket tender mana pemenang (`:MEMENANGKAN`) mengalirkan &gt; 60% kontrak via relasi `:SUBKONTRAK_KE` ke peserta kalah (`:MENGAJUKAN_PENAWARAN`), beserta relasi keluarga pengurusnya? | *Pass-Through Triangle &amp; Family Link* (segitiga menang-kalah-subkon + `:TERAFILIASI_KELUARGA`) |
+| **Risk &amp; Clean Vendors** | Anggota 4 | **Q7** (`/api/queries/7`) | Entitas penyedia dan aktor penghubung mana yang paling sentral dan berisiko tinggi berdasarkan ukuran klaster WCC, Betweenness Centrality, serta rantai relasi kolusifnya? | *WCC + Betweenness Centrality* (proyeksi relasi afiliasi via Neo4j GDS / Brandes fallback) |
+| **Risk &amp; Clean Vendors** | Anggota 4 | **Q8** (`/api/queries/8`) | Penyedia mapan mana yang terbukti terisolasi dari seluruh jalur afiliasi mencurigakan (`0` jalur pengurus/saham, alamat bersama, keluarga, maupun subkon) dan memiliki jejak penawaran sehat? | *0-Path Isolation &amp; Verified Track-Record* (`NOT EXISTS` multi-hop + verifikasi pengurus &amp; penawaran) |
 
 ### Endpoint API Tambahan &amp; Fitur Interaktif UI
 - `GET /api/health` — Cek status koneksi &amp; jumlah node/relasi Neo4j

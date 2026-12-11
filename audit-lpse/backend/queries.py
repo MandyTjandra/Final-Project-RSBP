@@ -2,8 +2,9 @@
 AuditLPSE Vital Audit Queries & Graph Algorithms
 ------------------------------------------------
 Implements all 8 vital investigative Cypher queries across 4 team modules,
-plus Graph Reasoning Algorithms (WCC, Betweenness Centrality, Cycle Detection,
-and Shortest Path) with seamless GDS-to-Pure-Cypher fallback for AuraDB Free.
+emphasizing multi-hop relationship traversal, path patterns, and Graph Reasoning
+Algorithms (WCC, Betweenness Centrality, Cycle Detection, Shortest Path)
+with seamless GDS-to-Pure-Cypher fallback for AuraDB Free.
 """
 
 from __future__ import annotations
@@ -29,10 +30,11 @@ WHERE (
   (shared:AlamatKantor AND type(r1) = 'BERKANTOR_DI' AND type(r2) = 'BERKANTOR_DI')
 )
 WITH t, v1, v2, b1, b2,
-     collect(DISTINCT CASE
-       WHEN shared:Individu THEN 'Pengurus/Saham: ' + shared.nama
-       ELSE 'Alamat Bersama: ' + shared.alamat_lengkap
-     END) AS bukti_afiliasi,
+     collect(DISTINCT
+       v1.nama_perusahaan + ' <-[:' + type(r1) + ']- ' +
+       coalesce(shared.nama, shared.alamat_lengkap) +
+       ' -[:' + type(r2) + ']-> ' + v2.nama_perusahaan
+     ) AS rantai_relasi_afiliasi,
      collect(DISTINCT shared) AS _shared_nodes,
      collect(DISTINCT r1) + collect(DISTINCT r2) AS _shared_rels
 RETURN t.kode_rup AS kode_rup,
@@ -40,11 +42,9 @@ RETURN t.kode_rup AS kode_rup,
        t.nilai_hps AS nilai_hps,
        v1.nama_perusahaan AS penyedia_1,
        b1.nilai_penawaran AS penawaran_1,
-       b1.selisih_hps_persen AS selisih_hps_1,
        v2.nama_perusahaan AS penyedia_2,
        b2.nilai_penawaran AS penawaran_2,
-       b2.selisih_hps_persen AS selisih_hps_2,
-       bukti_afiliasi,
+       rantai_relasi_afiliasi,
        [t, v1, v2] + _shared_nodes AS _graph_nodes,
        [b1, b2] + _shared_rels AS _graph_rels
 ORDER BY t.kode_rup, penyedia_1, penyedia_2
@@ -62,10 +62,10 @@ WHERE (
 )
 WITH t, v1, v2, b1, b2,
      round(abs(b1.selisih_hps_persen - b2.selisih_hps_persen), 2) AS selisih_antar_penawar_persen,
-     collect(DISTINCT CASE
-       WHEN shared:Individu THEN 'Individu: ' + shared.nama
-       ELSE 'Alamat: ' + shared.alamat_lengkap
-     END) AS alasan_afiliasi,
+     collect(DISTINCT
+       '[:' + type(r1) + ' & :' + type(r2) + '] via ' +
+       coalesce(shared.nama, shared.alamat_lengkap)
+     ) AS jalur_relasi_terafiliasi,
      collect(DISTINCT shared) AS _shared_nodes,
      collect(DISTINCT r1) + collect(DISTINCT r2) AS _shared_rels
 RETURN t.kode_rup AS kode_rup,
@@ -76,7 +76,7 @@ RETURN t.kode_rup AS kode_rup,
        v2.nama_perusahaan AS penyedia_2,
        b2.selisih_hps_persen AS selisih_hps_2_persen,
        selisih_antar_penawar_persen,
-       alasan_afiliasi,
+       jalur_relasi_terafiliasi,
        [t, v1, v2] + _shared_nodes AS _graph_nodes,
        [b1, b2] + _shared_rels AS _graph_rels
 ORDER BY selisih_antar_penawar_persen ASC, t.kode_rup
@@ -86,8 +86,10 @@ QUERY_3_CYPHER = """
 MATCH (inst:InstansiPemerintah)-[m:MENGADAKAN]->(t:PaketTender)<-[b:MENGAJUKAN_PENAWARAN]-(v:Penyedia)<-[r:MENJABAT_DI|MEMILIKI_SAHAM]-(shared:Individu)
 OPTIONAL MATCH (v)-[w:MEMENANGKAN]->(t)
 WITH inst, shared, v,
+     collect(DISTINCT type(r)) AS rel_pengendali,
      count(DISTINCT t) AS jumlah_ikut,
      count(DISTINCT w) AS jumlah_menang,
+     collect(DISTINCT CASE WHEN w IS NOT NULL THEN toString(t.tahun_anggaran) + ' ' + t.kode_rup + ' <-[:MEMENANGKAN]- ' + v.nama_perusahaan ELSE null END) AS kemenangan_v,
      collect(DISTINCT t) AS _tenders,
      collect(DISTINCT m) AS _m_rels,
      collect(DISTINCT b) AS _b_rels,
@@ -95,9 +97,14 @@ WITH inst, shared, v,
      collect(DISTINCT r) AS _r_rels
 WHERE jumlah_ikut >= $min_tenders AND jumlah_menang >= 1
 WITH inst, shared,
-     collect(v.nama_perusahaan + ' (' + toString(jumlah_menang) + '/' + toString(jumlah_ikut) + ' menang)') AS pola_rotasi_pemenang,
+     collect(v.nama_perusahaan + ' (' + toString(jumlah_menang) + '/' + toString(jumlah_ikut) + ' menang)') AS anggota_klaster,
+     collect(
+       shared.nama + ' -[' +
+       reduce(s = '', x IN rel_pengendali | CASE WHEN s = '' THEN ':' + x ELSE s + '|:' + x END) +
+       ']-> ' + v.nama_perusahaan
+     ) AS relasi_aktor_ke_vendor,
+     reduce(acc = [], x IN collect(kemenangan_v) | acc + [y IN x WHERE y IS NOT NULL]) AS urutan_relasi_menang,
      count(DISTINCT v) AS jumlah_anggota_rotasi,
-     sum(jumlah_menang) AS total_kemenangan_klaster,
      collect(v) AS _vendors,
      reduce(acc = [], x IN collect(_tenders) | acc + x) AS _all_tenders,
      reduce(acc = [], x IN collect(_m_rels) | acc + x) AS _all_m,
@@ -107,12 +114,12 @@ WITH inst, shared,
 WHERE jumlah_anggota_rotasi >= 2
 RETURN inst.nama_instansi AS instansi,
        shared.nama AS aktor_pengendali,
-       jumlah_anggota_rotasi,
-       total_kemenangan_klaster,
-       pola_rotasi_pemenang,
+       relasi_aktor_ke_vendor,
+       urutan_relasi_menang,
+       anggota_klaster,
        [inst, shared] + _vendors + _all_tenders AS _graph_nodes,
        _all_m + _all_b + _all_w + _all_r AS _graph_rels
-ORDER BY total_kemenangan_klaster DESC
+ORDER BY size(urutan_relasi_menang) DESC
 """.strip()
 
 QUERY_4_CYPHER = """
@@ -129,20 +136,24 @@ WITH comp, total_penawaran, comp_tenders, _bc_rels,
      collect(DISTINCT w) AS _w_rels,
      collect(DISTINCT shared) AS _shared_nodes,
      collect(DISTINCT r1) + collect(DISTINCT r2) AS _aff_rels,
+     collect(DISTINCT CASE
+       WHEN shared IS NOT NULL THEN comp.nama_perusahaan + ' <-[:' + type(r1) + ']- ' + shared.nama + ' -[:' + type(r2) + ']-> ' + winner.nama_perusahaan
+       ELSE comp.nama_perusahaan + ' -[:MENGAJUKAN_PENAWARAN]-> ' + t.kode_rup + ' <-[:MEMENANGKAN]- ' + winner.nama_perusahaan
+     END) AS rantai_relasi_pendamping,
      count(DISTINCT t) AS tender_bersama_klaster
 WITH comp, total_penawaran, tender_bersama_klaster,
      round((toFloat(tender_bersama_klaster) / total_penawaran) * 100, 1) AS co_occurrence_persen,
      [x IN cluster_winners | x.nama_perusahaan] AS klaster_pemenang_terkait,
-     [x IN _shared_nodes WHERE x IS NOT NULL | x.nama] AS aktor_terafiliasi,
+     rantai_relasi_pendamping,
      comp_tenders, _bc_rels, cluster_winners, _w_rels, _shared_nodes, _aff_rels
 WHERE (toFloat(tender_bersama_klaster) / total_penawaran) > $min_cooccurrence
 RETURN comp.id_penyedia AS id_penyedia,
        comp.nama_perusahaan AS peserta_pendamping,
-       total_penawaran,
-       0 AS total_kemenangan,
        co_occurrence_persen,
        klaster_pemenang_terkait,
-       aktor_terafiliasi,
+       rantai_relasi_pendamping,
+       total_penawaran,
+       0 AS total_kemenangan,
        [comp] + comp_tenders + cluster_winners + _shared_nodes AS _graph_nodes,
        _bc_rels + _w_rels + _aff_rels AS _graph_rels
 ORDER BY total_penawaran DESC, co_occurrence_persen DESC
@@ -152,7 +163,7 @@ QUERY_5_CYPHER = """
 MATCH (ppk:PejabatPengadaan)-[resp:BERTANGGUNG_JAWAB_ATAS]->(t:PaketTender)<-[win:MEMENANGKAN]-(v:Penyedia)<-[gov:MENJABAT_DI|MEMILIKI_SAHAM]-(aktor:Individu)
 MATCH p = shortestPath((ppk)-[:TERAFILIASI_KELUARGA*1..3]-(aktor))
 WITH ppk, resp, t, win, v, aktor, p,
-     collect(DISTINCT coalesce(gov.jabatan, 'Pemegang Saham (' + toString(gov.persentase_saham) + '%)')) AS peran_di_vendor,
+     collect(DISTINCT coalesce(gov.jabatan, 'Pemegang Saham ' + toString(gov.persentase_saham) + '%')) AS peran_di_vendor,
      collect(DISTINCT gov) AS _gov_rels
 RETURN t.kode_rup AS kode_rup,
        t.nama_paket AS nama_paket,
@@ -163,6 +174,8 @@ RETURN t.kode_rup AS kode_rup,
        peran_di_vendor,
        length(p) AS jarak_hop_keluarga,
        [r IN relationships(p) | r.hubungan] AS rantai_hubungan,
+       (ppk.nama + ' -[:BERTANGGUNG_JAWAB_ATAS]-> ' + t.kode_rup + ' <-[:MEMENANGKAN]- ' + v.nama_perusahaan + ' <-[' +
+        reduce(s = '', x IN peran_di_vendor | CASE WHEN s = '' THEN x ELSE s + ', ' + x END) + ']- ' + aktor.nama) AS jalur_konflik_lengkap,
        p AS _path_coi,
        [ppk, t, v, aktor] AS _graph_nodes,
        [resp, win] + _gov_rels AS _graph_rels
@@ -178,46 +191,48 @@ OPTIONAL MATCH (pemenang)<-[r1:MENJABAT_DI]-(d1:Individu)-[fam:TERAFILIASI_KELUA
 RETURN t.kode_rup AS kode_rup,
        t.nama_paket AS nama_paket,
        pemenang.nama_perusahaan AS pemenang_utama,
-       pemenang.tahun_berdiri AS tahun_berdiri_pemenang,
-       win.nilai_kontrak AS nilai_kontrak,
        subkon.nama_perusahaan AS subkontraktor_eks_peserta,
+       win.nilai_kontrak AS nilai_kontrak,
        sub.nilai_subkon AS nilai_subkon,
        sub.persentase_kontrak AS persentase_subkon,
-       coalesce(fam.hubungan, 'Tidak Terdeteksi') AS afiliasi_pengurus,
+       coalesce(fam.hubungan, 'Tidak Terdeteksi') AS afiliasi_keluarga_pengurus,
+       (pemenang.nama_perusahaan + ' -[:MEMENANGKAN]-> ' + t.kode_rup + ' <-[:MENGAJUKAN_PENAWARAN]- ' +
+        subkon.nama_perusahaan + ' | [:SUBKONTRAK_KE ' + toString(sub.persentase_kontrak) + '%]') AS rantai_relasi_subkon,
        [t, pemenang, subkon, d1, d2] AS _graph_nodes,
        [win, bid_kalah, sub, r1, fam, r2] AS _graph_rels
 ORDER BY sub.persentase_kontrak DESC
 """.strip()
 
-# Pure Cypher version of Query 7 (used in Live Cypher Editor & as base data source)
+# Pure Cypher version of Query 7 (used in Live Cypher Editor)
 QUERY_7_CYPHER = """
 MATCH (v:Penyedia)
 OPTIONAL MATCH (v)-[:BERKANTOR_DI]->(alm:AlamatKantor)<-[:BERKANTOR_DI]-(v_alm:Penyedia)
 WHERE v_alm <> v
-WITH v, alm, count(DISTINCT v_alm) AS rekan_sealamat
+WITH v, alm, collect(DISTINCT v_alm.nama_perusahaan) AS rekan_sealamat_list
 OPTIONAL MATCH (v)<-[:MENJABAT_DI|MEMILIKI_SAHAM]-(ind:Individu)-[:MENJABAT_DI|MEMILIKI_SAHAM]->(v_ind:Penyedia)
 WHERE v_ind <> v
-WITH v, alm, rekan_sealamat, count(DISTINCT v_ind) AS rekan_pengurus, count(DISTINCT ind) AS shared_actor_count
+WITH v, alm, rekan_sealamat_list,
+     collect(DISTINCT ind.nama) AS aktor_penghubung,
+     collect(DISTINCT v_ind.nama_perusahaan) AS rekan_pengurus_list
 OPTIONAL MATCH (v)-[b:MENGAJUKAN_PENAWARAN]->(t:PaketTender)
 OPTIONAL MATCH (v)-[w:MEMENANGKAN]->(t)
-OPTIONAL MATCH (v)-[sub:SUBKONTRAK_KE]->(:Penyedia)
-WITH v, alm, rekan_sealamat, rekan_pengurus, shared_actor_count,
+OPTIONAL MATCH (v)-[sub:SUBKONTRAK_KE]->(sub_t:Penyedia)
+WITH v, alm, rekan_sealamat_list, aktor_penghubung, rekan_pengurus_list,
      count(DISTINCT t) AS total_tender,
      count(DISTINCT w) AS total_menang,
      reduce(s = 0, x IN collect(DISTINCT w) | s + coalesce(x.nilai_kontrak, 0)) AS total_nilai_kontrak,
-     count(DISTINCT sub) AS jumlah_subkon_keluar
-WITH v, alm, rekan_sealamat, rekan_pengurus, shared_actor_count,
-     total_tender, total_menang, total_nilai_kontrak, jumlah_subkon_keluar,
+     collect(DISTINCT sub_t.nama_perusahaan) AS target_subkon
+WITH v, alm, rekan_sealamat_list, aktor_penghubung, rekan_pengurus_list,
+     total_tender, total_menang, total_nilai_kontrak, target_subkon,
      CASE WHEN v.tahun_berdiri >= 2024 AND total_nilai_kontrak >= 5000000000 THEN 15 ELSE 0 END AS skor_perusahaan_baru,
-     CASE WHEN rekan_sealamat > 0 THEN 20 ELSE 0 END AS skor_alamat_bersama,
-     CASE WHEN rekan_pengurus > 0 THEN 30 ELSE 0 END AS skor_afiliasi_pengurus,
-     CASE WHEN jumlah_subkon_keluar > 0 THEN 25 ELSE 0 END AS skor_subkon_semu
+     CASE WHEN size(rekan_sealamat_list) > 0 THEN 20 ELSE 0 END AS skor_alamat_bersama,
+     CASE WHEN size(rekan_pengurus_list) > 0 THEN 30 ELSE 0 END AS skor_afiliasi_pengurus,
+     CASE WHEN size(target_subkon) > 0 THEN 25 ELSE 0 END AS skor_subkon_semu
 RETURN v.id_penyedia AS id_penyedia,
        v.nama_perusahaan AS nama_perusahaan,
        v.tahun_berdiri AS tahun_berdiri,
-       rekan_pengurus + rekan_sealamat AS estimasi_klaster_afiliasi,
-       total_tender,
-       total_menang,
+       aktor_penghubung,
+       rekan_pengurus_list + rekan_sealamat_list AS vendor_terhubung_relasi,
        total_nilai_kontrak,
        (skor_perusahaan_baru + skor_alamat_bersama + skor_afiliasi_pengurus + skor_subkon_semu) AS fraud_risk_score,
        v AS _v_node,
@@ -240,10 +255,14 @@ WHERE v.tahun_berdiri < $max_tahun_berdiri
   }
   AND NOT EXISTS { (v)<-[:MENJABAT_DI|MEMILIKI_SAHAM]-(:Individu)-[:TERAFILIASI_KELUARGA*1..3]-(:Individu) }
   AND NOT EXISTS { (v)-[:SUBKONTRAK_KE]-(:Penyedia) }
+OPTIONAL MATCH (v)<-[rm:MENJABAT_DI]-(pengurus:Individu)
+OPTIONAL MATCH (v)-[bk:BERKANTOR_DI]->(alm:AlamatKantor)
 OPTIONAL MATCH (v)-[b:MENGAJUKAN_PENAWARAN]->(t:PaketTender)
 OPTIONAL MATCH (v)-[w:MEMENANGKAN]->(t)
-OPTIONAL MATCH (v)-[bk:BERKANTOR_DI]->(alm:AlamatKantor)
 WITH v, alm, bk,
+     collect(DISTINCT pengurus.nama + ' (' + rm.jabatan + ')') AS pengurus_independen,
+     collect(DISTINCT pengurus) AS _p_nodes,
+     collect(DISTINCT rm) AS _rm_rels,
      count(DISTINCT b) AS jumlah_tender_diikuti,
      count(DISTINCT w) AS jumlah_kemenangan,
      round(avg(b.selisih_hps_persen), 2) AS rata_selisih_hps_persen,
@@ -252,14 +271,13 @@ WITH v, alm, bk,
 RETURN v.id_penyedia AS id_penyedia,
        v.nama_perusahaan AS nama_perusahaan,
        CASE WHEN v:PenyediaIT THEN 'Penyedia IT' ELSE 'Kontraktor Konstruksi' END AS spesialisasi,
-       v.kualifikasi_usaha AS kualifikasi_usaha,
        v.tahun_berdiri AS tahun_berdiri,
        alm.kota AS kota,
-       jumlah_tender_diikuti,
-       jumlah_kemenangan,
+       pengurus_independen,
+       ('0 relasi afiliasi | Kantor ' + coalesce(alm.tipe_gedung, '-') + ' | ' + toString(jumlah_kemenangan) + '/' + toString(jumlah_tender_diikuti) + ' menang') AS jejak_relasi_terverifikasi,
        rata_selisih_hps_persen,
-       [v, alm] + _t_nodes AS _graph_nodes,
-       [bk] + _b_rels AS _graph_rels
+       [v, alm] + _p_nodes + _t_nodes AS _graph_nodes,
+       [bk] + _rm_rels + _b_rels AS _graph_rels
 ORDER BY jumlah_kemenangan DESC, rata_selisih_hps_persen ASC
 """.strip()
 
@@ -269,8 +287,11 @@ VITAL_QUERIES_META: dict[int, dict[str, Any]] = {
         "id": 1,
         "module": "Anggota 1 — Cover Bidding Detection",
         "author": "Anggota 1",
-        "title": "Q1: Deteksi Afiliasi Cover Bidding (Pengurus/Saham/Alamat Bersama)",
-        "business_question": "Paket tender mana yang diikuti oleh minimal dua penyedia terafiliasi yang berbagi Direktur, Komisaris, Pemegang Saham, atau Alamat Kantor bersama?",
+        "title": "Q1: Penelusuran Relasi Afiliasi Co-Bidding (Pengurus, Saham & Alamat)",
+        "business_question": "Bagaimana pola relasi tersembunyi (berbagi relasi :MENJABAT_DI, :MEMILIKI_SAHAM, atau :BERKANTOR_DI) yang menghubungkan dua atau lebih penyedia peserta pada paket tender yang sama?",
+        "relationship_pattern": "(:Penyedia)-[:MENGAJUKAN_PENAWARAN]->(:PaketTender)<-[:MENGAJUKAN_PENAWARAN]-(:Penyedia)  &  [:MENJABAT_DI | :MEMILIKI_SAHAM | :BERKANTOR_DI]",
+        "reasoning_type": "2-Hop Shared Entity Traversal",
+        "relationship_focus": "Menelusuri rantai relasi 2-hop antar-kompetitor melalui entitas pengendali (:Individu) atau lokasi (:AlamatKantor) yang sama.",
         "cypher": QUERY_1_CYPHER,
         "default_params": {},
     },
@@ -278,8 +299,11 @@ VITAL_QUERIES_META: dict[int, dict[str, Any]] = {
         "id": 2,
         "module": "Anggota 1 — Cover Bidding Detection",
         "author": "Anggota 1",
-        "title": "Q2: Klaster Harga Semu (Price Clustering < Threshold%)",
-        "business_question": "Pasangan penyedia terafiliasi mana yang mengajukan penawaran pada tender yang sama dengan jarak selisih HPS sangat rapat (< 1.5%) untuk mensimulasikan persaingan?",
+        "title": "Q2: Korelasi Relasi Afiliasi dengan Klaster Harga Semu (< Threshold%)",
+        "business_question": "Pasangan penyedia mana yang terhubung oleh relasi afiliasi sekaligus mengajukan relasi :MENGAJUKAN_PENAWARAN pada tender yang sama dengan jarak selisih HPS sangat rapat (< 1.5%) sebagai indikasi persaingan semu?",
+        "relationship_pattern": "(v1)-[:MENGAJUKAN_PENAWARAN]->(t)<-[:MENGAJUKAN_PENAWARAN]-(v2)  WHERE  (v1)-[:MENJABAT_DI|:MEMILIKI_SAHAM|:BERKANTOR_DI*2]-(v2)",
+        "reasoning_type": "Affiliated Bidding Triangle",
+        "relationship_focus": "Menggabungkan pola segitiga relasi penawaran ke paket tender dengan jalur relasi kepemilikan/kepengurusan/domisili bersama.",
         "cypher": QUERY_2_CYPHER,
         "default_params": {"threshold": 1.5},
     },
@@ -287,8 +311,11 @@ VITAL_QUERIES_META: dict[int, dict[str, Any]] = {
         "id": 3,
         "module": "Anggota 2 — Bid Rotation & Companion Bidders",
         "author": "Anggota 2",
-        "title": "Q3: Deteksi Siklus Rotasi Pemenang (Bid Rotation)",
-        "business_question": "Klaster penyedia terafiliasi mana yang ikut bersama pada >= 3 paket tender di instansi yang sama dan bergantian memenangkan kontrak secara siklikal?",
+        "title": "Q3: Penelusuran Rantai Rotasi Kemenangan di Bawah Aktor Pengendali",
+        "business_question": "Bagaimana rantai relasi [:MENGADAKAN], [:MENGAJUKAN_PENAWARAN], dan [:MEMENANGKAN] membentuk siklus giliran pemenang lintas-tahun di instansi yang sama antar-vendor yang dikendalikan satu :Individu?",
+        "relationship_pattern": "(:InstansiPemerintah)-[:MENGADAKAN]->(:PaketTender)<-[:MENGAJUKAN_PENAWARAN|:MEMENANGKAN]-(:Penyedia)<-[:MENJABAT_DI|:MEMILIKI_SAHAM]-(:Individu)",
+        "reasoning_type": "Multi-Hop Cyclic Rotation Path",
+        "relationship_focus": "Melacak urutan kronologis relasi :MEMENANGKAN pada klaster vendor yang terikat oleh satu aktor pengendali di instansi yang sama.",
         "cypher": QUERY_3_CYPHER,
         "default_params": {"min_tenders": 3},
     },
@@ -296,8 +323,11 @@ VITAL_QUERIES_META: dict[int, dict[str, Any]] = {
         "id": 4,
         "module": "Anggota 2 — Bid Rotation & Companion Bidders",
         "author": "Anggota 2",
-        "title": "Q4: Deteksi Peserta Pendamping Serial (Puppet Bidders)",
-        "business_question": "Penyedia mana yang mengajukan penawaran >= 5 tender dengan 0 kemenangan dan selalu mendampingi (> 80% co-occurrence) klaster pemenang tertentu?",
+        "title": "Q4: Pelacakan Jalur Peserta Pendamping Serial (Puppet Bidders)",
+        "business_question": "Penyedia mana yang hanya memiliki relasi :MENGAJUKAN_PENAWARAN tanpa relasi :MEMENANGKAN (>= 5 tender) dan jalur penawarannya > 80% selalu beririsan serta terafiliasi saham/pengurus dengan klaster pemenang?",
+        "relationship_pattern": "(comp)-[:MENGAJUKAN_PENAWARAN]->(t)<-[:MEMENANGKAN]-(winner)  &  (comp)<-[:MENJABAT_DI|:MEMILIKI_SAHAM]-(:Individu)-[:MEMILIKI_SAHAM]->(winner)",
+        "reasoning_type": "Co-Bidding Companion Graph Pattern",
+        "relationship_focus": "Mengungkap peran relasi pendampingan (shadow bidder) melalui keterhubungan ke paket tender pemenang dan irisan relasi pemegang saham.",
         "cypher": QUERY_4_CYPHER,
         "default_params": {"min_bids": 5, "min_cooccurrence": 0.8},
     },
@@ -305,8 +335,11 @@ VITAL_QUERIES_META: dict[int, dict[str, Any]] = {
         "id": 5,
         "module": "Anggota 3 — Conflict of Interest & Subcontracting",
         "author": "Anggota 3",
-        "title": "Q5: Shortest Path Konflik Kepentingan PPK (1–3 Hop)",
-        "business_question": "Apakah terdapat jalur hubungan keluarga (<= 3 hop) yang menghubungkan Pejabat Pengadaan (PPK) dengan Direktur atau Komisaris penyedia pemenang tender?",
+        "title": "Q5: Shortest Path Konflik Kepentingan PPK via Relasi Keluarga (1–3 Hop)",
+        "business_question": "Bagaimana jalur terpendek relasi :TERAFILIASI_KELUARGA (1–3 hop) yang menghubungkan :PejabatPengadaan penanggung jawab tender dengan pengurus/pemegang saham vendor pemenang?",
+        "relationship_pattern": "(ppk)-[:BERTANGGUNG_JAWAB_ATAS]->(t)<-[:MEMENANGKAN]-(v)<-[:MENJABAT_DI|:MEMILIKI_SAHAM]-(aktor)  &  shortestPath((ppk)-[:TERAFILIASI_KELUARGA*1..3]-(aktor))",
+        "reasoning_type": "Shortest Path (1–3 Hop COI)",
+        "relationship_focus": "Penalaran jalur terpendek (shortestPath) multi-hop lintas relasi keluarga dari pejabat pembuat komitmen ke aktor perusahaan pemenang.",
         "cypher": QUERY_5_CYPHER,
         "default_params": {},
     },
@@ -314,8 +347,11 @@ VITAL_QUERIES_META: dict[int, dict[str, Any]] = {
         "id": 6,
         "module": "Anggota 3 — Conflict of Interest & Subcontracting",
         "author": "Anggota 3",
-        "title": "Q6: Deteksi Subkontrak Pinjam Bendera (Pass-Through > 60%)",
-        "business_question": "Tender mana di mana pemenang lelang mensubkontrakkan > 60% nilai kontrak kepada peserta lain yang kalah pada tender yang sama?",
+        "title": "Q6: Deteksi Rantai Segitiga Subkontrak Pinjam Bendera (Pass-Through > 60%)",
+        "business_question": "Pada paket tender mana pemenang (:MEMENANGKAN) langsung mengalirkan > 60% nilai kontrak melalui relasi :SUBKONTRAK_KE kepada peserta kalah (:MENGAJUKAN_PENAWARAN) pada tender yang sama, beserta keterkaitan keluarga pengurusnya?",
+        "relationship_pattern": "(pemenang)-[:MEMENANGKAN]->(t)<-[:MENGAJUKAN_PENAWARAN]-(subkon)  &  (pemenang)-[:SUBKONTRAK_KE]->(subkon)  &  optional [:TERAFILIASI_KELUARGA]",
+        "reasoning_type": "Pass-Through Triangle & Family Link",
+        "relationship_focus": "Mendeteksi pola segitiga tertutup antara relasi menang, relasi kalah di tender yang sama, relasi subkontrak > 60%, dan relasi keluarga antar-direktur.",
         "cypher": QUERY_6_CYPHER,
         "default_params": {"min_subkon_pct": 60.0},
     },
@@ -323,8 +359,11 @@ VITAL_QUERIES_META: dict[int, dict[str, Any]] = {
         "id": 7,
         "module": "Anggota 4 — Graph Reasoning & Clean Vendors",
         "author": "Anggota 4",
-        "title": "Q7: Fraud Risk Ranking (WCC + Betweenness Centrality)",
-        "business_question": "Bagaimana peringkat skor risiko kecurangan (0–100) setiap penyedia berdasarkan ukuran komponen afiliasi (WCC), sentralitas pengurus (Betweenness), anomali ko-bidding, dan perusahaan baru pemenang proyek besar?",
+        "title": "Q7: Pemeringkatan Risiko via WCC, Betweenness Centrality & Rantai Relasi",
+        "business_question": "Entitas penyedia dan aktor pengendali mana yang paling sentral dan berisiko tinggi berdasarkan ukuran komponen terhubung (WCC), Betweenness Centrality aktor penghubung, serta rantai relasi kolusifnya?",
+        "relationship_pattern": "Proyeksi [:MENJABAT_DI | :MEMILIKI_SAHAM | :BERKANTOR_DI | :TERAFILIASI_KELUARGA | :SUBKONTRAK_KE] + Jejak Tender & Konflik",
+        "reasoning_type": "WCC + Betweenness Centrality",
+        "relationship_focus": "Menghitung posisi struktural tiap vendor dan aktor jembatan dalam graf afiliasi menggunakan WCC dan Betweenness Centrality (GDS / Brandes).",
         "cypher": QUERY_7_CYPHER,
         "default_params": {},
     },
@@ -332,8 +371,11 @@ VITAL_QUERIES_META: dict[int, dict[str, Any]] = {
         "id": 8,
         "module": "Anggota 4 — Graph Reasoning & Clean Vendors",
         "author": "Anggota 4",
-        "title": "Q8: Rekomendasi Penyedia Independen untuk Benchmarking HPS",
-        "business_question": "Penyedia mapan mana yang memiliki 0 jalur afiliasi dengan jaringan bermasalah maupun PPK serta penyebaran harga kompetitif untuk dijadikan acuan benchmarking HPS?",
+        "title": "Q8: Isolasi Jalur & Rekomendasi Penyedia Independen untuk Benchmarking HPS",
+        "business_question": "Penyedia mapan mana yang terbukti terisolasi dari seluruh jalur afiliasi mencurigakan (0 jalur relasi pengurus/saham bersama, alamat bersama, keluarga, maupun subkon) dan memiliki rekam jejak relasi penawaran yang sehat?",
+        "relationship_pattern": "NOT EXISTS 2-Hop [:MENJABAT_DI|:MEMILIKI_SAHAM|:BERKANTOR_DI]  &  NOT EXISTS [:TERAFILIASI_KELUARGA*1..3]  &  NOT EXISTS [:SUBKONTRAK_KE]",
+        "reasoning_type": "0-Path Isolation & Verified Track-Record",
+        "relationship_focus": "Membuktikan ketiadaan jalur afiliasi tersembunyi (path isolation) sekaligus memverifikasi relasi pengurus dan riwayat penawaran independen.",
         "cypher": QUERY_8_CYPHER,
         "default_params": {"kategori": "", "max_tahun_berdiri": 2020},
     },
@@ -419,7 +461,6 @@ def _try_gds_algorithms() -> tuple[dict[str, int], dict[str, float], str] | None
     try:
         with neo4j_client.session() as sess:
             sess.run("RETURN gds.version() AS version").single()
-            # Drop leftover projection if any
             sess.run(f"CALL gds.graph.drop('{graph_name}', false)").consume()
             sess.run(
                 f"""
@@ -473,7 +514,7 @@ def _try_gds_algorithms() -> tuple[dict[str, int], dict[str, float], str] | None
 def compute_query_7_composite_risk() -> dict[str, Any]:
     """
     Execute Query 7: Composite Fraud Risk Ranking combining WCC, Betweenness Centrality,
-    co-bidding/subcontracting/COI anomaly signals, and new-company anomaly.
+    bridge actors, relationship paths, and new-company anomaly.
     Uses Neo4j GDS when available, falling back seamlessly to Pure-Cypher + Brandes/Union-Find.
     """
     gds_result = _try_gds_algorithms()
@@ -481,7 +522,6 @@ def compute_query_7_composite_risk() -> dict[str, Any]:
         comp_sizes, betweenness, engine_used = gds_result
     else:
         engine_used = "Pure-Cypher + Brandes/Union-Find Reasoner"
-        # Fetch affiliation subgraph via pure Cypher
         aff_res = neo4j_client.run_read_query(
             """
             MATCH (n)
@@ -502,7 +542,6 @@ def compute_query_7_composite_risk() -> dict[str, Any]:
                 edges.append((s, d))
         comp_sizes, betweenness = _compute_wcc_and_betweenness_pure(edges, all_nodes)
 
-    # Fetch vendor signals & neighborhood via pure Cypher
     vendor_query = """
     MATCH (v:Penyedia)
     OPTIONAL MATCH (v)<-[r_ind:MENJABAT_DI|MEMILIKI_SAHAM]-(ind:Individu)
@@ -511,20 +550,27 @@ def compute_query_7_composite_risk() -> dict[str, Any]:
     OPTIONAL MATCH (v)-[w:MEMENANGKAN]->(t)
     OPTIONAL MATCH (v)-[sub:SUBKONTRAK_KE]->(sub_target:Penyedia)
     WITH v, alm,
-         collect(DISTINCT elementId(ind)) AS actor_eids,
-         collect(DISTINCT ind.nama) AS actor_names,
+         collect(DISTINCT {eid: elementId(ind), nama: ind.nama}) AS actor_objs,
          count(DISTINCT t) AS total_tender,
          count(DISTINCT w) AS total_menang,
          reduce(s = 0, x IN collect(DISTINCT w) | s + coalesce(x.nilai_kontrak, 0)) AS total_nilai_kontrak,
-         count(DISTINCT sub) AS subkon_keluar_count
+         collect(DISTINCT sub_target.nama_perusahaan) AS subkon_targets
+    OPTIONAL MATCH (v)<-[:MENJABAT_DI|MEMILIKI_SAHAM]-(:Individu)-[:MENJABAT_DI|MEMILIKI_SAHAM]->(v_shared:Penyedia)
+    WHERE v_shared <> v
+    WITH v, alm, actor_objs, total_tender, total_menang, total_nilai_kontrak, subkon_targets,
+         count(DISTINCT v_shared) AS rekan_pengurus_count
+    OPTIONAL MATCH (v)-[:BERKANTOR_DI]->(:AlamatKantor)<-[:BERKANTOR_DI]-(v_alm:Penyedia)
+    WHERE v_alm <> v
+    WITH v, alm, actor_objs, total_tender, total_menang, total_nilai_kontrak, subkon_targets, rekan_pengurus_count,
+         count(DISTINCT v_alm) AS rekan_alamat_count
     OPTIONAL MATCH (v)-[b1:MENGAJUKAN_PENAWARAN]->(t_cov:PaketTender)<-[b2:MENGAJUKAN_PENAWARAN]-(v2:Penyedia)
     WHERE v <> v2 AND abs(b1.selisih_hps_persen - b2.selisih_hps_persen) < 1.5
       AND (
         EXISTS { (v)<-[:MENJABAT_DI|MEMILIKI_SAHAM]-(:Individu)-[:MENJABAT_DI|MEMILIKI_SAHAM]->(v2) }
         OR EXISTS { (v)-[:BERKANTOR_DI]->(:AlamatKantor)<-[:BERKANTOR_DI]-(v2) }
       )
-    WITH v, alm, actor_eids, actor_names, total_tender, total_menang, total_nilai_kontrak, subkon_keluar_count,
-         count(DISTINCT t_cov) AS cover_bid_count
+    WITH v, alm, actor_objs, total_tender, total_menang, total_nilai_kontrak, subkon_targets,
+         rekan_pengurus_count, rekan_alamat_count, count(DISTINCT t_cov) AS cover_bid_count
     OPTIONAL MATCH (v)-[:MEMENANGKAN]->(t_coi:PaketTender)<-[:BERTANGGUNG_JAWAB_ATAS]-(ppk:PejabatPengadaan),
                    (v)<-[:MENJABAT_DI|MEMILIKI_SAHAM]-(a_coi:Individu)
     WHERE EXISTS { (ppk)-[:TERAFILIASI_KELUARGA*1..3]-(a_coi) }
@@ -534,12 +580,13 @@ def compute_query_7_composite_risk() -> dict[str, Any]:
            v.nama_perusahaan AS nama_perusahaan,
            v.tahun_berdiri AS tahun_berdiri,
            alm.tipe_gedung AS tipe_kantor,
-           actor_eids,
-           actor_names,
+           actor_objs,
            total_tender,
            total_menang,
            total_nilai_kontrak,
-           subkon_keluar_count,
+           subkon_targets,
+           rekan_pengurus_count,
+           rekan_alamat_count,
            cover_bid_count,
            count(DISTINCT t_coi) AS coi_win_count,
            v AS _v_node,
@@ -551,64 +598,70 @@ def compute_query_7_composite_risk() -> dict[str, Any]:
     for row in raw["records"]:
         veid = row["vendor_eid"]
         aeid = row["alm_eid"]
-        actor_eids = [x for x in (row.get("actor_eids") or []) if x]
+        actor_objs = [x for x in (row.get("actor_objs") or []) if x and x.get("eid")]
 
         wcc_size = comp_sizes.get(veid, 1)
         if aeid and comp_sizes.get(aeid, 1) > wcc_size:
             wcc_size = comp_sizes[aeid]
 
-        max_actor_bet = max([betweenness.get(eid, 0.0) for eid in actor_eids] + [betweenness.get(veid, 0.0)])
+        # Identify central bridge actor with highest Betweenness Centrality
+        best_actor_name = "-"
+        max_actor_bet = betweenness.get(veid, 0.0)
+        for a in actor_objs:
+            score_a = betweenness.get(a["eid"], 0.0)
+            if score_a >= max_actor_bet:
+                max_actor_bet = score_a
+                best_actor_name = a.get("nama") or "-"
+        if best_actor_name == "-" and actor_objs:
+            best_actor_name = actor_objs[0].get("nama") or "-"
 
-        # (a) WCC size score (max 25) - independent vendor with 1 office & 1-2 directors has wcc_size <= 4
         wcc_score = min(25, max(0, (wcc_size - 4) * 3))
-        # (b) Centrality score (max 25)
         cent_score = min(25, round(max_actor_bet * 0.45))
-        # (c) Anomaly signals (max 35)
         cover_rate = (row["cover_bid_count"] / row["total_tender"]) if row["total_tender"] > 0 else 0.0
+        subkon_list = [x for x in (row.get("subkon_targets") or []) if x]
+
         anomaly_score = min(
             35,
             round(cover_rate * 20)
-            + (15 if row["subkon_keluar_count"] > 0 else 0)
+            + (15 if len(subkon_list) > 0 else 0)
             + (15 if row["coi_win_count"] > 0 else 0)
             + (10 if row.get("tipe_kantor") in {"Virtual Office", "Ruko Bersama"} else 0),
         )
-        # (d) New company (>= 2024) winning high-value contract (>= 5B IDR) (max 15)
         new_co_score = 15 if (row["tahun_berdiri"] >= 2024 and row["total_nilai_kontrak"] >= 5_000_000_000) else 0
 
         total_score = min(100, wcc_score + cent_score + anomaly_score + new_co_score)
         risk_tier = "KRITIS" if total_score >= 70 else ("TINGGI" if total_score >= 45 else ("SEDANG" if total_score >= 20 else "RENDAH"))
 
-        flags: list[str] = []
-        if row["cover_bid_count"] > 0:
-            flags.append(f"Cover Bid ({row['cover_bid_count']}x)")
+        rel_evidence: list[str] = []
+        if row["rekan_pengurus_count"] > 0:
+            rel_evidence.append(f"[:MENJABAT_DI/:MEMILIKI_SAHAM] bersama ({row['rekan_pengurus_count']} vendor)")
+        if row["rekan_alamat_count"] > 0:
+            rel_evidence.append(f"[:BERKANTOR_DI] sama ({row['rekan_alamat_count']} vendor)")
         if row["coi_win_count"] > 0:
-            flags.append(f"Konflik PPK ({row['coi_win_count']}x)")
-        if row["subkon_keluar_count"] > 0:
-            flags.append("Subkon Semu")
+            rel_evidence.append(f"[:TERAFILIASI_KELUARGA] ke PPK ({row['coi_win_count']}x)")
+        if len(subkon_list) > 0:
+            rel_evidence.append(f"[:SUBKONTRAK_KE] -> {', '.join(subkon_list)}")
         if new_co_score > 0:
-            flags.append(f"Perusahaan Baru ({row['tahun_berdiri']})")
+            rel_evidence.append(f"Vendor baru ({row['tahun_berdiri']}) menang proyek besar")
         if wcc_size > 5:
-            flags.append(f"Klaster WCC ({wcc_size} node)")
+            rel_evidence.append(f"Klaster WCC ({wcc_size} node)")
 
         scored_rows.append(
             {
                 "id_penyedia": row["id_penyedia"],
                 "nama_perusahaan": row["nama_perusahaan"],
-                "tahun_berdiri": row["tahun_berdiri"],
-                "wcc_cluster_size": wcc_size,
-                "max_betweenness": max_actor_bet,
-                "total_tender": row["total_tender"],
-                "total_menang": row["total_menang"],
-                "total_nilai_kontrak": row["total_nilai_kontrak"],
                 "fraud_risk_score": total_score,
                 "kategori_risiko": risk_tier,
-                "indikator_risiko": flags if flags else ["Independen / Bersih"],
+                "aktor_penghubung_sentral": f"{best_actor_name} (Bet: {max_actor_bet})",
+                "wcc_cluster_size": wcc_size,
+                "rantai_relasi_risiko": rel_evidence if rel_evidence else ["0 Relasi Afiliasi (Independen)"],
+                "total_nilai_kontrak": row["total_nilai_kontrak"],
+                "tahun_berdiri": row["tahun_berdiri"],
             }
         )
 
     scored_rows.sort(key=lambda x: (-x["fraud_risk_score"], -x["total_nilai_kontrak"]))
 
-    # Fetch subgraph of high-risk vendors (>= 45) so graph highlights risk clusters cleanly
     top_ids = [r["id_penyedia"] for r in scored_rows if r["fraud_risk_score"] >= 45]
     sub_res = neo4j_client.run_read_query(
         """
@@ -648,6 +701,9 @@ def execute_vital_query(query_id: int, params: dict[str, Any] | None = None) -> 
         "author": meta["author"],
         "title": meta["title"],
         "business_question": meta["business_question"],
+        "relationship_pattern": meta["relationship_pattern"],
+        "reasoning_type": meta["reasoning_type"],
+        "relationship_focus": meta["relationship_focus"],
         "cypher": meta["cypher"],
         "params": merged_params,
         "row_count": result["row_count"],

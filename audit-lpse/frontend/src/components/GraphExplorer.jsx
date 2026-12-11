@@ -453,6 +453,61 @@ export default function GraphExplorer({
               link.suspicious || link.type === 'MEMENANGKAN' ? 4 : 2.5
             }
             linkDirectionalArrowRelPos={1}
+            linkCanvasObjectMode={() => 'after'}
+            linkCanvasObject={(link, ctx, globalScale) => {
+              const s = typeof link.source === 'object' ? link.source : null;
+              const t = typeof link.target === 'object' ? link.target : null;
+              if (!s || !t || typeof s.x !== 'number' || typeof t.x !== 'number') return;
+
+              const spotlightMatch = spotlightIds && spotlightIds.has(s.id) && spotlightIds.has(t.id);
+              const isHovered = hoverLink && hoverLink.id === link.id;
+              const isCompactSubgraph = graphData.nodes.length <= 28 && link.type !== 'MENGADAKAN';
+              const shouldDrawEdgeLabel =
+                isHovered ||
+                spotlightMatch ||
+                (isCompactSubgraph && (link.suspicious || link.type === 'MEMENANGKAN' || globalScale >= 1.35)) ||
+                globalScale >= 2.1;
+
+              if (!shouldDrawEdgeLabel) return;
+              if (spotlightIds && !spotlightMatch) return;
+              if (isHighlightedMode && !highlightLinkIds.has(link.id)) return;
+
+              let label = link.type;
+              if (link.type === 'SUBKONTRAK_KE' && link.properties?.persentase_kontrak) {
+                label = `SUBKONTRAK ${link.properties.persentase_kontrak}%`;
+              } else if (link.type === 'TERAFILIASI_KELUARGA' && link.properties?.hubungan) {
+                label = `${link.properties.hubungan}`;
+              } else if (link.type === 'MEMILIKI_SAHAM' && link.properties?.persentase_saham) {
+                label = `SAHAM ${link.properties.persentase_saham}%`;
+              } else if (link.type === 'MENGAJUKAN_PENAWARAN' && link.properties?.selisih_hps_persen !== undefined) {
+                label = `BID (${link.properties.selisih_hps_persen}%)`;
+              }
+
+              const mx = (s.x + t.x) / 2;
+              const my = (s.y + t.y) / 2;
+              const fontSize = Math.min(9.5, Math.max(7, 8.5 / Math.sqrt(globalScale)));
+              ctx.save();
+              ctx.font = `600 ${fontSize}px JetBrains Mono, monospace`;
+              const tw = ctx.measureText(label).width;
+              const px = 3;
+              const py = 1.5;
+
+              ctx.fillStyle = link.suspicious
+                ? 'rgba(254, 242, 242, 0.94)'
+                : 'rgba(255, 255, 255, 0.92)';
+              ctx.strokeStyle = link.suspicious ? 'rgba(220, 38, 38, 0.55)' : 'rgba(203, 213, 225, 0.85)';
+              ctx.lineWidth = 0.7 / Math.sqrt(globalScale);
+              ctx.beginPath();
+              ctx.roundRect(mx - tw / 2 - px, my - fontSize / 2 - py, tw + px * 2, fontSize + py * 2, 2.5);
+              ctx.fill();
+              ctx.stroke();
+
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillStyle = link.suspicious ? '#b91c1c' : '#334155';
+              ctx.fillText(label, mx, my);
+              ctx.restore();
+            }}
             nodeCanvasObject={(node, ctx, globalScale) => {
               const isSelected = selectedNode && selectedNode.id === node.id;
               const isHovered = hoverNode && hoverNode.id === node.id;
