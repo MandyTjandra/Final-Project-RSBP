@@ -4,6 +4,17 @@ Aplikasi web forensik pengadaan publik berbasis **Neo4j Graph Database**, **Fast
 
 ---
 
+## Identitas Kelompok 3 — RSBP (B)
+
+| Anggota | NRP | Peran & Fokus Modul |
+|---|---|---|
+| **Mandy Alphafyn Imanuel Tjandra** | `5025241173` | Setup Neo4j & skrip seed, Modul **Cover Bidding** (`Q1–Q2`), `DashboardSummary`, kajian paper Lyra (2021) & Chassang (2022) |
+| **Muh. Aqil Alqadri Syahid** | `5025241161` | Pola **Bid Rotation** pada dataset, Modul `Q3–Q4`, `GraphExplorer` 2D, kajian paper Villamil dkk. (2024) |
+| **Muhammad Nawfal Alfanni D** | `5025241185` | Relasi keluarga, subkontrak & alamat, Modul **Conflict & Subkon** (`Q5–Q6`), `TenderInspector`, kajian paper *Recurrent Losers* (2025) |
+| **Afsal Murtaza** | `5025241190` | Hierarki label 3-tingkat, Modul **Risk & Clean Vendors** (`Q7–Q8`), Reasoner GDS/Pure-Cypher, *Live Cypher Sandbox*, kajian paper Genicolo-Martins dkk. (2026) |
+
+---
+
 ## 1. Spesifikasi Graf & Fitur Utama
 
 | Aspek | Detail Implementasi |
@@ -221,13 +232,34 @@ Dataset dalam proyek ini mengacu pada standar data pengadaan terbuka Indonesia d
 
 ---
 
-## 6. Daftar Pustaka
+## 6. Deklarasi Penggunaan AI
 
-1. **Lyra, M. S., Damásio, B., Pinheiro, F. L., &amp; Bação, F. (2022).** *Fraud, corruption, and collusion in public procurement activities: a systematic literature review on data-driven methods.* **Applied Network Science**, 7(1).
-2. **Chassang, S., Kawai, K., Nakabayashi, J., &amp; Ortner, J. (2022).** *Robust Screens for Noncompetitive Bidding in Procurement Auctions.* **Econometrica**, 90(1), 315–346.
+Dalam pengembangan proyek **AuditLPSE** (Final Project Rekayasa Sistem Berbasis Pengetahuan), tim memanfaatkan asisten AI generatif secara bertanggung jawab dengan ruang lingkup sebagai berikut:
+
+1. **Diskusi Ide & Perancangan Sistem:**
+   - Eksplorasi skenario kecurangan pengadaan publik (*cover bidding*, *bid rotation*, *companion bidding*, konflik kepentingan PPK, dan *pass-through subcontracting*).
+   - Perancangan model pengetahuan berbasis graf (*knowledge graph*) 3-tingkat beserta penentuan 14 label, 9 tipe relasi, 34 properti, dan perumusan 8 kueri investigatif (`Q1–Q8`).
+2. **Pencarian & Verifikasi Referensi:**
+   - Penelusuran dan sintesis literatur ilmiah yang relevan dengan analisis jaringan pengadaan publik (*Lyra dkk. 2021*, *Chassang dkk. 2022*, *Kawai dkk. 2023*, *Villamil dkk. 2024 & 2025*, *Galletta, Genicolo-Martins & Giommoni 2026*) serta dokumentasi teknis **OCDS Indonesia**, **Neo4j Cypher**, dan **Neo4j Graph Data Science (GDS)**.
+3. **Pembuatan & Pemahaman File Teknis yang Belum Dipahami:**
+   - Membantu penyusunan kerangka awal dan penjelasan baris kode pada komponen teknis yang belum sepenuhnya dikuasai oleh tim, meliputi:
+     - Backend REST API (`backend/main.py`) dan guardrail kueri read-only (`backend/neo4j_client.py`).
+     - Implementasi algoritma penalaran graf (*Graph Reasoner*) dengan dukungan Neo4j GDS dan fallback **Pure-Cypher + Brandes/Union-Find** (`backend/queries.py`).
+     - Antarmuka web interaktif berbasis **React**, **Tailwind CSS**, dan **`react-force-graph-2d`** (`frontend/src/components/*`).
+     - Otomasi generator dataset terkalibrasi (`database/generate_dataset.py`), seed runner (`database/seed_runner.py`), serta konfigurasi kontainer (`docker-compose.yml` & `Dockerfile`).
+   - Seluruh kode, skrip Cypher, referensi pustaka, dan materi presentasi telah diperiksa, disesuaikan, serta diverifikasi kembali oleh seluruh anggota kelompok.
+
+---
+
+## 7. Daftar Pustaka
+
+1. **Lyra, M., Curado, A., Damásio, B., Bação, F., &amp; Pinheiro, F. L. (2021).** *Characterization of the firm–firm public procurement co-bidding network from the State of Ceará (Brazil) municipalities.* **Applied Network Science**, 6(1). https://link.springer.com/article/10.1007/s41109-021-00418-y
+2. **Chassang, S., Kawai, K., Nakabayashi, J., &amp; Ortner, J. (2022).** *Robust Screens for Noncompetitive Bidding in Procurement Auctions.* **Econometrica**, 90(1), 315–346. https://doi.org/10.3982/ECTA17155
 3. **Kawai, K., Nakabayashi, J., Ortner, J., &amp; Chassang, S. (2023).** *Using Bid Rotation and Incumbency to Detect Collusion: A Regression Discontinuity Approach.* **The Review of Economic Studies**, 90(6).
-4. **Villamil, F., &amp; Kertész, J. (2025).** *Recurrent losers: A network approach to cover-bidding patterns in public procurement.* **arXiv / Network Science**.
-5. **Baránek, B., Musolff, L., &amp; Titl, V. (2021–2025).** *Detection of Collusive Networks in E-procurement.* Working Paper / Empirical Procurement Analytics.
-6. **Neo4j, Inc.** *Neo4j Cypher Manual &amp; Neo4j Graph Data Science (GDS) Library Documentation (v5 / v2.13).* https://neo4j.com/docs/
-7. **Open Data Lab Jakarta &amp; Open Contracting Partnership.** *OCDS Indonesia Public Procurement Dataset (`OpenDataLabJakarta/ocds-indonesia`).* https://github.com/OpenDataLabJakarta/ocds-indonesia | https://standard.open-contracting.org/
-8. **FastAPI &amp; React Force Graph Documentation.** https://fastapi.tiangolo.com/ | https://github.com/vasturiano/react-force-graph
+4. **Villamil, I., Kertész, J., &amp; Fazekas, M. (2024).** *Collusion risk in corporate networks.* **Scientific Reports**, 14. https://www.nature.com/articles/s41598-024-53625-9
+5. **Villamil, I., &amp; Kertész, J. (2025).** *Recurrent losers: A network approach to cover-bidding patterns in public procurement.* **arXiv / Network Science**.
+6. **Galletta, S., Genicolo-Martins, D., &amp; Giommoni, T. (2026).** *Beneath the Surface: Investigating Anti-Competitive Signals in Brazilian Public Procurement.* **SIOE Annual Conference 2026**. https://www.sioe.org/conference/2026/program/paper/2070-beneath-the-surface-investigating-anti-competitive-signals-in
+7. **Baránek, B., Musolff, L., &amp; Titl, V. (2021–2025).** *Detection of Collusive Networks in E-procurement.* Working Paper / Empirical Procurement Analytics.
+8. **Neo4j, Inc.** *Neo4j Cypher Manual &amp; Neo4j Graph Data Science (GDS) Library Documentation (v5 / v2.13).* https://neo4j.com/docs/
+9. **Open Data Lab Jakarta &amp; Open Contracting Partnership.** *OCDS Indonesia Public Procurement Dataset (`OpenDataLabJakarta/ocds-indonesia`).* https://github.com/OpenDataLabJakarta/ocds-indonesia | https://standard.open-contracting.org/
+10. **FastAPI &amp; React Force Graph Documentation.** https://fastapi.tiangolo.com/ | https://github.com/vasturiano/react-force-graph
