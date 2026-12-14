@@ -29,6 +29,18 @@ Repository Final Project **Rekayasa Sistem Berbasis Pengetahuan (RSBP) 2026 — 
 
 Panduan lengkap (termasuk opsi Docker full-stack, daftar 8 kueri vital, dan endpoint API) tersedia di [**`audit-lpse/README.md`**](audit-lpse/README.md).
 
+## Tangkapan Layar Hasil Web Aplikasi
+1. **Dashboard KPI & Graf Penuh (`175N / 389R`):**  
+   ![Dashboard Overview](audit-lpse/docs/screenshots/01_dashboard_overview.png)
+2. **Anggota 1 — Q1 *Cover Bidding* (`43N / 101R`, `78` Temuan):**  
+   ![Q1 Cover Bidding](audit-lpse/docs/screenshots/02_q1_cover_bidding.png)
+3. **Anggota 2 — Q3 *Bid Rotation* (`20N / 60R`, `2` Klaster):**  
+   ![Q3 Bid Rotation](audit-lpse/docs/screenshots/03_q3_bid_rotation.png)
+4. **Anggota 3 — Q5 Konflik PPK & *Tender Inspector* (`RUP-2025-001`, `16N / 31R`):**  
+   ![Q5 Tender Inspector](audit-lpse/docs/screenshots/04_q5_coi_tender_inspector.png)
+5. **Anggota 4 — Q7 *Graph Reasoner* WCC & *Betweenness Centrality* (`54N / 87R`):**  
+   ![Q7 Graph Reasoner](audit-lpse/docs/screenshots/05_q7_graph_reasoner.png)
+
 ## Deklarasi Penggunaan AI
 Dalam pengerjaan proyek ini, tim menggunakan asisten AI secara bertanggung jawab untuk:
 1. **Diskusi ide & perancangan sistem:** eksplorasi skema ontologi 3-tingkat (14 label, 9 relasi, 34 properti) dan pemetaan pola kolusi tender LPSE (`Q1–Q8`).

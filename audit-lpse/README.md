@@ -221,7 +221,38 @@ Buka browser dan kunjungi:
 
 ---
 
-## 5. Sumber Data &amp; Credit
+## 5. Tangkapan Layar Hasil Web Aplikasi (Live Neo4j GDS + Web UI)
+
+Berikut hasil eksekusi langsung aplikasi web **AuditLPSE** yang terhubung ke database Neo4j (`175` nodes, `389` relationships) dengan engine **Neo4j GDS (`wcc + betweenness`)**:
+
+### A. Dashboard KPI &amp; Graf Ekosistem Penuh (`175N / 389R`)
+Menampilkan `32` paket diaudit (Pagu `Rp 369,10 M`), `18` paket bermasalah (HPS `Rp 232,85 M`), `5` klaster kolusi (WCC), serta `19/40` vendor berisiko tinggi (`Skor >= 45`).
+
+![Dashboard KPI & Full Graph](docs/screenshots/01_dashboard_overview.png)
+
+### B. Anggota 1 (Mandy) — Modul *Cover Bidding* (`Q1`: `43N / 101R`, `78` Temuan)
+Menelusuri rantai 2-hop penyedia peserta tender yang berbagi direktur/komisaris, pemegang saham, atau alamat *virtual office* (tampak 5 klaster afiliasi terisolasi).
+
+![Anggota 1 Q1 Cover Bidding](docs/screenshots/02_q1_cover_bidding.png)
+
+### C. Anggota 2 (Aqil) — Modul *Bid Rotation* (`Q3`: `20N / 60R`, `2` Klaster)
+Melacak siklus giliran pemenang lintas-tahun (`2024–2026`) di bawah satu aktor pengendali pada instansi yang sama (**Hadi Sucipto** di Dinas PU Surabaya &amp; **Yusuf Mansyuruddin** di Diskominfo DKI Jakarta).
+
+![Anggota 2 Q3 Bid Rotation](docs/screenshots/03_q3_bid_rotation.png)
+
+### D. Anggota 3 (Nawfal) — Modul *Conflict &amp; Subkon* (`Q5` &amp; *Tender Inspector* `RUP-2025-001`)
+Menampilkan *ego-network* `16N / 31R` serta `4` diagnostik *red-flag* otomatis (3 pasangan *cover bidding* + 1 konflik kepentingan PPK `Ir. Hendra Wijaya, M.T.` dalam 2 hop ke `Dewi Kartika Sari`).
+
+![Anggota 3 Q5 & Tender Inspector](docs/screenshots/04_q5_coi_tender_inspector.png)
+
+### E. Anggota 4 (Afsal) — Modul *Graph Reasoner* (`Q7`: WCC &amp; *Betweenness Centrality*)
+Pemeringkatan risiko komposit (`54N / 87R`) dengan skor tertinggi **95 (`KRITIS`)** pada `PT Surya Beton Perkasa` dan aktor jembatan sentral **Hadi Sucipto (`Bet: 135.0`)**.
+
+![Anggota 4 Q7 Graph Reasoner](docs/screenshots/05_q7_graph_reasoner.png)
+
+---
+
+## 6. Sumber Data &amp; Credit
 
 Dataset dalam proyek ini mengacu pada standar data pengadaan terbuka Indonesia dengan kredit kepada repositori dan sumber berikut:
 
@@ -232,7 +263,7 @@ Dataset dalam proyek ini mengacu pada standar data pengadaan terbuka Indonesia d
 
 ---
 
-## 6. Deklarasi Penggunaan AI
+## 7. Deklarasi Penggunaan AI
 
 Dalam pengembangan proyek **AuditLPSE** (Final Project Rekayasa Sistem Berbasis Pengetahuan), tim memanfaatkan asisten AI generatif secara bertanggung jawab dengan ruang lingkup sebagai berikut:
 
@@ -251,7 +282,7 @@ Dalam pengembangan proyek **AuditLPSE** (Final Project Rekayasa Sistem Berbasis 
 
 ---
 
-## 7. Daftar Pustaka
+## 8. Daftar Pustaka
 
 1. **Lyra, M., Curado, A., Damásio, B., Bação, F., &amp; Pinheiro, F. L. (2021).** *Characterization of the firm–firm public procurement co-bidding network from the State of Ceará (Brazil) municipalities.* **Applied Network Science**, 6(1). https://link.springer.com/article/10.1007/s41109-021-00418-y
 2. **Chassang, S., Kawai, K., Nakabayashi, J., &amp; Ortner, J. (2022).** *Robust Screens for Noncompetitive Bidding in Procurement Auctions.* **Econometrica**, 90(1), 315–346. https://doi.org/10.3982/ECTA17155
