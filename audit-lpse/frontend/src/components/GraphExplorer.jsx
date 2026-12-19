@@ -21,6 +21,7 @@ const NODE_COLORS = {
   Komisaris: '#f59e0b',          // Light Amber
   Individu: '#d97706',           // Amber
   AlamatKantor: '#7c3aed',       // Purple
+  RekomendasiVendor: '#16a34a',  // Green
 };
 
 const FILTER_CATEGORIES = [
@@ -29,10 +30,12 @@ const FILTER_CATEGORIES = [
   { key: 'Penyedia', label: 'Penyedia', color: '#2563eb' },
   { key: 'Individu', label: 'Individu / PPK', color: '#d97706' },
   { key: 'AlamatKantor', label: 'Alamat Kantor', color: '#7c3aed' },
+  { key: 'RekomendasiVendor', label: 'Rekomendasi', color: '#16a34a' },
 ];
 
 function getNodeCategory(node) {
   const labels = node.labels || [];
+  if (labels.includes('RekomendasiVendor')) return 'RekomendasiVendor';
   if (labels.includes('InstansiPemerintah')) return 'InstansiPemerintah';
   if (labels.includes('PaketTender')) return 'PaketTender';
   if (labels.includes('Penyedia')) return 'Penyedia';
@@ -43,6 +46,7 @@ function getNodeCategory(node) {
 
 function getNodeColor(node) {
   const labels = node.labels || [];
+  if (labels.includes('RekomendasiVendor')) return NODE_COLORS.RekomendasiVendor;
   if (labels.includes('InstansiPemerintah')) return NODE_COLORS.InstansiPemerintah;
   if (labels.includes('PaketTender')) return NODE_COLORS.PaketTender;
   if (labels.includes('Penyedia')) return NODE_COLORS.Penyedia;
@@ -54,18 +58,21 @@ function getNodeColor(node) {
 
 function getShortNodeLabel(node) {
   const props = node.properties || {};
+  if (props.id_rekomendasi) return props.nama || props.id_rekomendasi;
   if (props.kode_rup) return props.kode_rup;
   if (props.nama_perusahaan) {
-    return props.nama_perusahaan.length > 22
-      ? props.nama_perusahaan.slice(0, 20) + '…'
+    return props.nama_perusahaan.length > 19
+      ? props.nama_perusahaan.slice(0, 17) + '…'
       : props.nama_perusahaan;
   }
   if (props.nama_instansi) {
-    return props.nama_instansi.length > 22
-      ? props.nama_instansi.slice(0, 20) + '…'
+    return props.nama_instansi.length > 19
+      ? props.nama_instansi.slice(0, 17) + '…'
       : props.nama_instansi;
   }
-  if (props.nama) return props.nama;
+  if (props.nama) {
+    return props.nama.length > 20 ? props.nama.slice(0, 18) + '…' : props.nama;
+  }
   if (props.id_alamat) return `${props.id_alamat} (${props.kota || ''})`;
   return node.name || node.id;
 }
@@ -181,16 +188,24 @@ export default function GraphExplorer({
       .slice(0, 6);
   }, [searchQuery, graphData.nodes]);
 
-  // Keep disconnected clusters neatly centered using radial gravity
+  // Spread nodes generously so labels never clump, and keep disconnected clusters separated
   useEffect(() => {
     hasAutoFittedRef.current = false;
     const fg = fgRef.current;
     if (!fg || graphData.nodes.length === 0) return;
 
-    fg.d3Force('charge')?.strength(graphData.nodes.length > 60 ? -95 : -140);
-    fg.d3Force('link')?.distance(46);
+    const count = graphData.nodes.length;
+    const chargeStrength = count <= 12 ? -520 : count <= 28 ? -460 : count <= 60 ? -240 : -115;
+    const linkDist = count <= 12 ? 120 : count <= 28 ? 105 : count <= 60 ? 72 : 48;
+    const pull = count <= 28 ? 0.015 : count <= 60 ? 0.028 : 0.04;
+
+    const chargeForce = fg.d3Force('charge');
+    chargeForce?.strength(chargeStrength);
+    if (chargeForce?.distanceMax) {
+      chargeForce.distanceMax(count <= 28 ? 420 : 320);
+    }
+    fg.d3Force('link')?.distance(linkDist);
     fg.d3Force('radialGravity', (alpha) => {
-      const pull = graphData.nodes.length > 60 ? 0.045 : 0.075;
       for (const n of graphData.nodes) {
         if (typeof n.x === 'number' && typeof n.y === 'number') {
           n.vx -= n.x * pull * alpha;
@@ -202,9 +217,9 @@ export default function GraphExplorer({
 
     const timer = setTimeout(() => {
       if (!hasAutoFittedRef.current) {
-        fg.zoomToFit(350, 56);
+        fg.zoomToFit(400, 52);
       }
-    }, 650);
+    }, 950);
     return () => clearTimeout(timer);
   }, [graphData]);
 
@@ -234,7 +249,7 @@ export default function GraphExplorer({
     <section className="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col overflow-hidden h-full min-w-0">
       {/* Graph Toolbar */}
       <div className="px-3.5 py-2 border-b border-slate-200 bg-slate-50/90 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+        <div className="flex items-center gap-2 min-w-[180px] flex-1 overflow-hidden">
           <span className="h-2.5 w-2.5 rounded-full bg-blue-600 shrink-0" />
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 truncate" title={viewLabel}>
             {viewLabel || 'Eksplorasi Graf Pengadaan LPSE'}
@@ -337,7 +352,7 @@ export default function GraphExplorer({
             </button>
             <button
               type="button"
-              onClick={() => fgRef.current?.zoomToFit(350, 56)}
+              onClick={() => fgRef.current?.zoomToFit(400, 52)}
               className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100"
               title="Sesuaikan ke Layar"
             >
@@ -392,13 +407,13 @@ export default function GraphExplorer({
             width={dimensions.width}
             height={dimensions.height}
             graphData={graphData}
-            cooldownTicks={100}
-            d3AlphaDecay={0.035}
-            d3VelocityDecay={0.35}
+            cooldownTicks={180}
+            d3AlphaDecay={0.025}
+            d3VelocityDecay={0.32}
             onEngineStop={() => {
               if (!hasAutoFittedRef.current) {
                 hasAutoFittedRef.current = true;
-                fgRef.current?.zoomToFit(350, 56);
+                fgRef.current?.zoomToFit(400, 52);
               }
             }}
             nodeRelSize={6}
@@ -429,6 +444,7 @@ export default function GraphExplorer({
               }
               if (hoverLink && hoverLink.id === link.id) return '#1d4ed8';
               if (link.suspicious) return '#dc2626';
+              if (link.type === 'DIREKOMENDASIKAN_KE') return '#16a34a';
               if (link.type === 'MEMENANGKAN') return '#059669';
               if (link.type === 'MENGAJUKAN_PENAWARAN') return '#64748b';
               return '#94a3b8';
@@ -436,6 +452,7 @@ export default function GraphExplorer({
             linkWidth={(link) => {
               if (hoverLink && hoverLink.id === link.id) return 3;
               if (link.suspicious) return 2.2;
+              if (link.type === 'DIREKOMENDASIKAN_KE') return 1.8;
               if (link.type === 'MEMENANGKAN') return 1.8;
               return 1.1;
             }}
@@ -450,7 +467,7 @@ export default function GraphExplorer({
             linkDirectionalParticleWidth={2.6}
             linkDirectionalParticleColor={() => '#dc2626'}
             linkDirectionalArrowLength={(link) =>
-              link.suspicious || link.type === 'MEMENANGKAN' ? 4 : 2.5
+              link.suspicious || link.type === 'MEMENANGKAN' || link.type === 'DIREKOMENDASIKAN_KE' ? 4 : 2.5
             }
             linkDirectionalArrowRelPos={1}
             linkCanvasObjectMode={() => 'after'}
@@ -461,12 +478,14 @@ export default function GraphExplorer({
 
               const spotlightMatch = spotlightIds && spotlightIds.has(s.id) && spotlightIds.has(t.id);
               const isHovered = hoverLink && hoverLink.id === link.id;
-              const isCompactSubgraph = graphData.nodes.length <= 28 && link.type !== 'MENGADAKAN';
+              const isTinySubgraph = graphData.nodes.length <= 10 && link.type !== 'MENGADAKAN';
               const shouldDrawEdgeLabel =
                 isHovered ||
                 spotlightMatch ||
-                (isCompactSubgraph && (link.suspicious || link.type === 'MEMENANGKAN' || globalScale >= 1.35)) ||
-                globalScale >= 2.1;
+                isTinySubgraph ||
+                (globalScale >= 1.75 &&
+                  (link.suspicious || link.type === 'MEMENANGKAN' || link.type === 'DIREKOMENDASIKAN_KE')) ||
+                globalScale >= 2.5;
 
               if (!shouldDrawEdgeLabel) return;
               if (spotlightIds && !spotlightMatch) return;
@@ -479,6 +498,12 @@ export default function GraphExplorer({
                 label = `${link.properties.hubungan}`;
               } else if (link.type === 'MEMILIKI_SAHAM' && link.properties?.persentase_saham) {
                 label = `SAHAM ${link.properties.persentase_saham}%`;
+              } else if (link.type === 'PUPPET_BIDDER_OF' && link.properties?.jumlah_tender_bersama) {
+                label = `PUPPET ${link.properties.jumlah_tender_bersama}/${link.properties.total_penawaran_puppet || '?'}`;
+              } else if (link.type === 'TERINDIKASI_KONFLIK_KEPENTINGAN' && link.properties?.jarak_hop_keluarga) {
+                label = `KONFLIK (${link.properties.jarak_hop_keluarga} hop)`;
+              } else if (link.type === 'DIREKOMENDASIKAN_KE') {
+                label = 'REKOMENDASI';
               } else if (link.type === 'MENGAJUKAN_PENAWARAN' && link.properties?.selisih_hps_persen !== undefined) {
                 label = `BID (${link.properties.selisih_hps_persen}%)`;
               }
@@ -556,13 +581,14 @@ export default function GraphExplorer({
 
               if (showLabel) {
                 const label = getShortNodeLabel(node);
-                const fontSize = Math.min(11, Math.max(8.5, 10 / Math.sqrt(globalScale)));
+                const baseSize = graphData.nodes.length > 10 ? 9 : 10;
+                const fontSize = Math.min(10.5, Math.max(7.2, baseSize / Math.sqrt(globalScale)));
                 ctx.font = `600 ${fontSize}px Inter, sans-serif`;
                 const textWidth = ctx.measureText(label).width;
-                const padX = 4;
-                const padY = 2;
+                const padX = 3.5;
+                const padY = 1.6;
                 const rx = node.x - textWidth / 2 - padX;
-                const ry = node.y + radius + 2.5;
+                const ry = node.y + radius + 3;
                 const rw = textWidth + padX * 2;
                 const rh = fontSize + padY * 2;
 
@@ -632,61 +658,64 @@ export default function GraphExplorer({
             )}
           </div>
         )}
-
-        {/* Interactive Legend & Filter Bar */}
-        {showLegend && (
-          <div className="absolute bottom-2.5 left-2.5 right-2.5 sm:right-auto bg-white/95 backdrop-blur border border-slate-200 rounded-lg px-2.5 py-2 shadow-sm text-[11px] space-y-1.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {FILTER_CATEGORIES.map((cat) => {
-                const isHidden = hiddenCategories.has(cat.key);
-                return (
-                  <button
-                    key={cat.key}
-                    type="button"
-                    onClick={() => toggleCategory(cat.key)}
-                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10px] font-medium transition-all ${
-                      isHidden
-                        ? 'bg-slate-100 border-slate-200 text-slate-400 line-through'
-                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-400'
-                    }`}
-                    title={`Klik untuk ${isHidden ? 'menampilkan' : 'menyembunyikan'} ${cat.label}`}
-                  >
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: isHidden ? '#cbd5e1' : cat.color }}
-                    />
-                    <span>{cat.label}</span>
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => setSuspiciousOnly((v) => !v)}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold transition-colors ${
-                  suspiciousOnly
-                    ? 'bg-rose-600 text-white border-rose-600'
-                    : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-                }`}
-                title="Tampilkan hanya relasi mencurigakan"
-              >
-                <AlertTriangle className="h-2.5 w-2.5" />
-                <span>Jalur Merah Saja</span>
-              </button>
-            </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 border-t border-slate-200/80 text-[10px] text-slate-500">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-4 border-t-2 border-dashed border-red-600" />
-                Jalur Mencurigakan
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-4 border-t-2 border-emerald-600" />
-                Pemenang
-              </span>
-              <span className="text-slate-400">&bull; Klik legenda untuk filter layer</span>
-            </div>
-          </div>
-        )}
       </div>
+
+      {/* Interactive Legend & Filter Bar (docked below canvas so nodes never hide behind it) */}
+      {showLegend && (
+        <div className="border-t border-slate-200 bg-slate-50/95 px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {FILTER_CATEGORIES.map((cat) => {
+              const isHidden = hiddenCategories.has(cat.key);
+              return (
+                <button
+                  key={cat.key}
+                  type="button"
+                  onClick={() => toggleCategory(cat.key)}
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10px] font-medium transition-all ${
+                    isHidden
+                      ? 'bg-slate-100 border-slate-200 text-slate-400 line-through'
+                      : 'bg-white border-slate-200 text-slate-700 hover:border-slate-400'
+                  }`}
+                  title={`Klik untuk ${isHidden ? 'menampilkan' : 'menyembunyikan'} ${cat.label}`}
+                >
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: isHidden ? '#cbd5e1' : cat.color }}
+                  />
+                  <span>{cat.label}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setSuspiciousOnly((v) => !v)}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold transition-colors ${
+                suspiciousOnly
+                  ? 'bg-rose-600 text-white border-rose-600'
+                  : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+              }`}
+              title="Tampilkan hanya relasi mencurigakan"
+            >
+              <AlertTriangle className="h-2.5 w-2.5" />
+              <span>Jalur Merah Saja</span>
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-500">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-4 border-t-2 border-dashed border-red-600" />
+              Mencurigakan
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-4 border-t-2 border-emerald-600" />
+              Pemenang
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-4 border-t-2 border-green-600" />
+              Rekomendasi
+            </span>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

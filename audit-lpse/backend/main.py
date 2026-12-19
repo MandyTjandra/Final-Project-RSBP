@@ -5,7 +5,7 @@ Provides REST API endpoints for the Forensic Procurement Intelligence Dashboard:
   - Health & Neo4j connectivity check
   - Dashboard KPI summary
   - Graph Explorer (overview + tender ego-network)
-  - 8 Vital Audit Queries (/api/queries/1..8)
+  - 12 Vital Audit Queries (/api/queries/1..12; Q6/Q9/Q12 auto-MERGE + reset)
   - Live Read-Only Cypher Sandbox (/api/queries/live-cypher)
   - Graph Reasoning Algorithms Summary
 """
@@ -26,6 +26,7 @@ from queries import (
     compute_query_7_composite_risk,
     execute_vital_query,
     get_graph_algorithms_summary,
+    reset_vital_query,
 )
 
 
@@ -117,7 +118,7 @@ def dashboard_stats() -> dict[str, Any]:
 
         # Count distinct collusion clusters from WCC components (>5 nodes)
         q1 = execute_vital_query(1)
-        q3 = execute_vital_query(3)
+        q4 = execute_vital_query(4)
 
         return {
             "total_tenders": base.get("total_tenders", 0),
@@ -126,7 +127,7 @@ def dashboard_stats() -> dict[str, Any]:
             "total_hps_idr": base.get("total_hps", 0),
             "flagged_tenders_count": flagged.get("flagged_tenders_count", 0),
             "flagged_value_idr": flagged.get("flagged_value_idr", 0),
-            "collusion_clusters": max(len(wcc_clusters), len(q3["records"]) + 3 if q1["row_count"] > 0 else 0),
+            "collusion_clusters": max(len(wcc_clusters), len(q4["records"]) + 3 if q1["row_count"] > 0 else 0),
             "high_risk_vendors_count": len(high_risk_vendors),
             "total_nodes": base.get("total_nodes", 0),
             "total_relationships": base.get("total_relationships", 0),
@@ -167,7 +168,7 @@ def list_tenders() -> dict[str, Any]:
 
 
 @app.get("/api/graph/overview")
-def graph_overview(limit: int = Query(default=450, ge=10, le=1000)) -> dict[str, Any]:
+def graph_overview(limit: int = Query(default=500, ge=10, le=1000)) -> dict[str, Any]:
     try:
         res = neo4j_client.run_read_query(
             """
@@ -347,6 +348,18 @@ def run_query_post(query_id: int, body: dict[str, Any] | None = None) -> dict[st
         raise HTTPException(status_code=404, detail=f"Query {query_id} tidak ditemukan.")
     try:
         return execute_vital_query(query_id, body or {})
+    except Neo4jError as exc:
+        raise HTTPException(status_code=503, detail=f"Neo4j error: {exc.message}") from exc
+
+
+@app.post("/api/queries/{query_id}/reset")
+def reset_query_post(query_id: int) -> dict[str, Any]:
+    if query_id not in VITAL_QUERIES_META:
+        raise HTTPException(status_code=404, detail=f"Query {query_id} tidak ditemukan.")
+    try:
+        return reset_vital_query(query_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Neo4jError as exc:
         raise HTTPException(status_code=503, detail=f"Neo4j error: {exc.message}") from exc
 

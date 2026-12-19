@@ -33,11 +33,12 @@ export function isCurrencyColumn(colName) {
     lower.includes('hps') ||
     lower.includes('subkon') ||
     lower.includes('kontrak')
-  ) && !lower.includes('persen') && !lower.includes('persentase') && !lower.includes('selisih') && !lower.includes('count');
+  ) && !lower.includes('persen') && !lower.includes('persentase') && !lower.includes('selisih') && !lower.includes('count') && !lower.includes('total_penawaran') && !lower.includes('jumlah');
 }
 
 export function formatCellValue(colName, val) {
   if (val === null || val === undefined) return '-';
+  if (typeof val === 'boolean') return val ? 'Ya' : 'Tidak';
   if (Array.isArray(val)) return val;
   if (typeof val === 'number' && isCurrencyColumn(colName)) {
     return formatIDR(val);

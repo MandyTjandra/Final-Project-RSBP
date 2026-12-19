@@ -25,9 +25,11 @@ const LABEL_BADGE_STYLES = {
   Komisaris: 'bg-orange-50 text-orange-800 border-orange-200',
   PejabatPengadaan: 'bg-rose-50 text-rose-800 border-rose-200',
   AlamatKantor: 'bg-purple-50 text-purple-800 border-purple-200',
+  RekomendasiVendor: 'bg-green-50 text-green-800 border-green-200',
 };
 
 function getNodeIcon(labels = []) {
+  if (labels.includes('RekomendasiVendor')) return CheckCircle2;
   if (labels.includes('PaketTender')) return FileText;
   if (labels.includes('InstansiPemerintah')) return Building2;
   if (labels.includes('Penyedia')) return Building2;

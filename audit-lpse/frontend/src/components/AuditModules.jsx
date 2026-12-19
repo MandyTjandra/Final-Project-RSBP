@@ -11,6 +11,7 @@ import {
   Search,
   Sparkles,
   Terminal,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -20,27 +21,27 @@ import { formatCellValue, isCurrencyColumn } from '../utils/formatters';
 const TEAM_TABS = [
   {
     id: 1,
-    short: 'Anggota 1',
-    subtitle: 'Cover Bidding',
-    queryIds: [1, 2],
+    short: 'Mandy · Q1–Q3',
+    subtitle: 'Cover & Siklus',
+    queryIds: [1, 2, 3],
   },
   {
     id: 2,
-    short: 'Anggota 2',
-    subtitle: 'Bid Rotation',
-    queryIds: [3, 4],
+    short: 'Aqil · Q4–Q6',
+    subtitle: 'Rotasi & Puppet',
+    queryIds: [4, 5, 6],
   },
   {
     id: 3,
-    short: 'Anggota 3',
+    short: 'Nawfal · Q7–Q9',
     subtitle: 'Konflik & Subkon',
-    queryIds: [5, 6],
+    queryIds: [7, 8, 9],
   },
   {
     id: 4,
-    short: 'Anggota 4',
-    subtitle: 'Risk & Clean',
-    queryIds: [7, 8],
+    short: 'Afsal · Q10–Q12',
+    subtitle: 'Risiko & Bersih',
+    queryIds: [10, 11, 12],
   },
 ];
 
@@ -66,7 +67,7 @@ const RISK_BADGE = {
   RENDAH: 'bg-emerald-100 text-emerald-800 border-emerald-300',
 };
 
-export default function AuditModules({ onGraphResult, onSelectTender, onFocusEntity }) {
+export default function AuditModules({ onGraphResult, onSelectTender, onFocusEntity, onDataMutated }) {
   const [activeTab, setActiveTab] = useState(1);
   const [queriesMeta, setQueriesMeta] = useState({});
   const [paramValues, setParamValues] = useState({});
@@ -75,6 +76,7 @@ export default function AuditModules({ onGraphResult, onSelectTender, onFocusEnt
   const [activeQueryResult, setActiveQueryResult] = useState(null);
   const [runningId, setRunningId] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [statusMsg, setStatusMsg] = useState('');
   const [tableFilter, setTableFilter] = useState('');
   const [overviewOpen, setOverviewOpen] = useState(false);
 
@@ -104,14 +106,43 @@ export default function AuditModules({ onGraphResult, onSelectTender, onFocusEnt
   const handleRunQuery = async (queryId) => {
     setRunningId(queryId);
     setErrorMsg('');
+    setStatusMsg('');
     setTableFilter('');
     try {
-      const params = paramValues[queryId] || {};
+      const defaults = queriesMeta[queryId]?.default_params || {};
+      const rawParams = paramValues[queryId] || {};
+      const params = {};
+      for (const [k, defVal] of Object.entries(defaults)) {
+        const val = rawParams[k];
+        params[k] = val === '' || val === undefined || val === null ? defVal : val;
+      }
       const result = await api.runVitalQuery(queryId, params);
       setActiveQueryResult(result);
       if (result.graph && onGraphResult) {
         onGraphResult(result.graph, result.title);
       }
+      if (result.is_write) {
+        setStatusMsg(`Relasi/node graf berhasil dibuat atau diperbarui (${result.row_count} baris dari Q${queryId}).`);
+        if (onDataMutated) await onDataMutated();
+      }
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setRunningId(null);
+    }
+  };
+
+  const handleResetQuery = async (queryId) => {
+    setRunningId(`reset-${queryId}`);
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      const res = await api.resetVitalQuery(queryId);
+      setStatusMsg(res.message || `Relasi hasil Q${queryId} berhasil dihapus.`);
+      if (activeQueryResult?.id === queryId) {
+        setActiveQueryResult(null);
+      }
+      if (onDataMutated) await onDataMutated();
     } catch (err) {
       setErrorMsg(err.message);
     } finally {
@@ -191,8 +222,10 @@ export default function AuditModules({ onGraphResult, onSelectTender, onFocusEnt
     }
     const candidate =
       row.nama_perusahaan ||
+      row.puppet_bidder ||
       row.peserta_pendamping ||
       row.pemenang_utama ||
+      row.pejabat_pengadaan ||
       row.aktor_pengendali ||
       row.penyedia_1;
     if (candidate && onFocusEntity) {
@@ -209,7 +242,7 @@ export default function AuditModules({ onGraphResult, onSelectTender, onFocusEnt
             <div className="flex items-center gap-1.5 min-w-0">
               <Users className="h-4 w-4 text-blue-600 shrink-0" />
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 truncate">
-                Modul Investigasi (8 Kueri Relasi)
+                Modul Investigasi (12 Kueri Relasi)
               </h2>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -217,10 +250,10 @@ export default function AuditModules({ onGraphResult, onSelectTender, onFocusEnt
                 type="button"
                 onClick={() => setOverviewOpen(true)}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100 transition-colors"
-                title="Tampilkan ringkasan seluruh 8 pertanyaan bisnis & pola relasi untuk presentasi"
+                title="Tampilkan ringkasan seluruh 12 pertanyaan bisnis & pola relasi untuk presentasi"
               >
                 <BookOpen className="h-3.5 w-3.5 text-blue-600" />
-                <span>8 Pertanyaan</span>
+                <span>12 Pertanyaan</span>
               </button>
               <button
                 type="button"
@@ -268,6 +301,22 @@ export default function AuditModules({ onGraphResult, onSelectTender, onFocusEnt
             <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-lg p-2.5 flex items-start gap-2 text-xs">
               <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
               <span className="break-words">{errorMsg}</span>
+            </div>
+          )}
+
+          {statusMsg && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg p-2.5 flex items-start justify-between gap-2 text-xs">
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span className="break-words">{statusMsg}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStatusMsg('')}
+                className="text-emerald-700 hover:underline text-[11px] font-medium shrink-0"
+              >
+                Tutup
+              </button>
             </div>
           )}
 
@@ -345,6 +394,11 @@ export default function AuditModules({ onGraphResult, onSelectTender, onFocusEnt
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-semibold">
                               <Sparkles className="h-2.5 w-2.5 text-indigo-600" />
                               {q.reasoning_type}
+                            </span>
+                          )}
+                          {q.is_write && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-300 text-amber-800 text-[10px] font-bold">
+                              Auto-Write MERGE
                             </span>
                           )}
                           {isSelectedResult && (
@@ -437,20 +491,49 @@ export default function AuditModules({ onGraphResult, onSelectTender, onFocusEnt
                         <span>{isExpanded ? 'Tutup Editor Cypher' : 'Inspect / Edit Cypher Live'}</span>
                       </button>
 
-                      <button
-                        type="button"
-                        disabled={runningId === qid}
-                        onClick={() => handleRunQuery(qid)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-blue-700 text-white text-[11px] font-semibold transition-colors shadow-sm disabled:opacity-50"
-                      >
-                        <Play className="h-3 w-3 fill-current" />
-                        <span>{runningId === qid ? 'Memproses...' : 'Run & Highlight Graph'}</span>
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        {q.is_write && (
+                          <button
+                            type="button"
+                            disabled={runningId === `reset-${qid}` || runningId === qid}
+                            onClick={() => handleResetQuery(qid)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-semibold transition-colors disabled:opacity-50"
+                            title="Hapus node/relasi yang dibuat oleh kueri ini (rollback)"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            <span>{runningId === `reset-${qid}` ? 'Menghapus...' : 'Hapus Relasi'}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={runningId === qid}
+                          onClick={() => handleRunQuery(qid)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-[11px] font-semibold transition-colors shadow-sm disabled:opacity-50 ${
+                            q.is_write
+                              ? 'bg-amber-600 hover:bg-amber-700'
+                              : 'bg-slate-900 hover:bg-blue-700'
+                          }`}
+                        >
+                          <Play className="h-3 w-3 fill-current" />
+                          <span>
+                            {runningId === qid
+                              ? 'Memproses...'
+                              : q.is_write
+                              ? 'Jalankan & Buat Relasi'
+                              : 'Run & Highlight Graph'}
+                          </span>
+                        </button>
+                      </div>
                     </div>
 
                     {/* Expandable Live Cypher Box */}
                     {isExpanded && (
                       <div className="mt-2.5 bg-slate-900 rounded-lg p-2.5 space-y-2 border border-slate-700">
+                        {q.is_write && (
+                          <p className="text-[10px] text-amber-300 bg-amber-950/60 border border-amber-700/60 rounded px-2 py-1">
+                            Sandbox edit live hanya mendukung kueri read-only; gunakan tombol <strong>Jalankan &amp; Buat Relasi</strong> untuk mengeksekusi MERGE ke Neo4j.
+                          </p>
+                        )}
                         <textarea
                           value={cypherDrafts[qid] ?? q.cypher}
                           onChange={(e) =>
@@ -471,21 +554,23 @@ export default function AuditModules({ onGraphResult, onSelectTender, onFocusEnt
                             <RotateCcw className="h-3 w-3" />
                             <span>Reset Asli</span>
                           </button>
-                          <button
-                            type="button"
-                            disabled={runningId === 'live'}
-                            onClick={() =>
-                              handleRunLiveCypher(
-                                cypherDrafts[qid] ?? q.cypher,
-                                qParams,
-                                `${q.title} (Live Edit)`
-                              )
-                            }
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold"
-                          >
-                            <Play className="h-3 w-3 fill-current" />
-                            <span>Jalankan Cypher Editan</span>
-                          </button>
+                          {!q.is_write && (
+                            <button
+                              type="button"
+                              disabled={runningId === 'live'}
+                              onClick={() =>
+                                handleRunLiveCypher(
+                                  cypherDrafts[qid] ?? q.cypher,
+                                  qParams,
+                                  `${q.title} (Live Edit)`
+                                )
+                              }
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold"
+                            >
+                              <Play className="h-3 w-3 fill-current" />
+                              <span>Jalankan Cypher Editan</span>
+                            </button>
+                          )}
                         </div>
                       </div>
                     )}
@@ -666,7 +751,7 @@ export default function AuditModules({ onGraphResult, onSelectTender, onFocusEnt
                 onClick={() => setOverviewOpen(true)}
                 className="text-blue-600 font-semibold hover:underline"
               >
-                8 Pertanyaan
+                12 Pertanyaan
               </button>{' '}
               untuk melihat seluruh daftar pertanyaan bisnis berbasis relasi.
             </div>
@@ -674,7 +759,7 @@ export default function AuditModules({ onGraphResult, onSelectTender, onFocusEnt
         </div>
       </section>
 
-      {/* Modal Matriks 8 Pertanyaan Bisnis & Fokus Relasi (Presentation Overview) */}
+      {/* Modal Matriks 12 Pertanyaan Bisnis & Fokus Relasi (Presentation Overview) */}
       {overviewOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[88vh] flex flex-col overflow-hidden">
@@ -682,7 +767,7 @@ export default function AuditModules({ onGraphResult, onSelectTender, onFocusEnt
               <div>
                 <h3 className="text-sm font-bold flex items-center gap-2">
                   <BookOpen className="h-4 w-4 text-blue-400" />
-                  Matriks 8 Pertanyaan Bisnis &amp; Penalaran Relasi Graf (Anggota 1–4)
+                  Matriks 12 Pertanyaan Bisnis &amp; Penalaran Relasi Graf (3 Soal per Anggota)
                 </h3>
                 <p className="text-xs text-slate-300 mt-0.5">
                   Setiap pertanyaan menekankan penelusuran rantai relasi multi-hop, pola graf, dan algoritma graf — bukan sekadar agregasi.
@@ -741,10 +826,16 @@ export default function AuditModules({ onGraphResult, onSelectTender, onFocusEnt
                     <button
                       type="button"
                       onClick={() => handleJumpAndRun(q.id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold transition-colors"
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-[11px] font-semibold transition-colors ${
+                        q.is_write ? 'bg-amber-600 hover:bg-amber-700' : 'bg-blue-600 hover:bg-blue-700'
+                      }`}
                     >
                       <Play className="h-3 w-3 fill-current" />
-                      <span>Jalankan &amp; Sorot Graf (Q{q.id})</span>
+                      <span>
+                        {q.is_write
+                          ? `Buat Relasi & Sorot Graf (Q${q.id})`
+                          : `Jalankan & Sorot Graf (Q${q.id})`}
+                      </span>
                     </button>
                   </div>
                 </div>

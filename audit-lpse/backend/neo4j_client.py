@@ -37,6 +37,8 @@ _FORBIDDEN_CYPHER_RE = re.compile(
 SUSPICIOUS_REL_TYPES = {
     "TERAFILIASI_KELUARGA",
     "SUBKONTRAK_KE",
+    "TERINDIKASI_KONFLIK_KEPENTINGAN",
+    "PUPPET_BIDDER_OF",
 }
 
 
@@ -107,6 +109,7 @@ def serialize_value(val: Any) -> Any:
 
 def pick_primary_label(labels: list[str]) -> str:
     priority = [
+        "RekomendasiVendor",
         "InstansiPemerintah",
         "PaketTender",
         "Penyedia",
@@ -288,6 +291,33 @@ class Neo4jClient:
 
         with self.session() as sess:
             raw_records = sess.execute_read(_tx_work)
+
+        graph = extract_graph_from_records(raw_records)
+        records = format_tabular_records(raw_records)
+        return {
+            "records": records,
+            "graph": graph,
+            "row_count": len(records),
+        }
+
+    def run_write_query(
+        self,
+        cypher: str,
+        params: dict[str, Any] | None = None,
+        cleanup_fn: Any = None,
+    ) -> dict[str, Any]:
+        """Execute a trusted server-side write Cypher query (e.g., MERGE inferred edges)."""
+        params = params or {}
+
+        def _tx_work(tx):
+            result = tx.run(cypher, **params)
+            records_raw = [dict(record) for record in result]
+            if cleanup_fn is not None:
+                cleanup_fn(tx, records_raw)
+            return records_raw
+
+        with self.session() as sess:
+            raw_records = sess.execute_write(_tx_work)
 
         graph = extract_graph_from_records(raw_records)
         records = format_tabular_records(raw_records)

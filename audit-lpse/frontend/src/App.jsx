@@ -29,7 +29,7 @@ export default function App() {
         api.getHealth(),
         api.getStats(),
         api.getTenders(),
-        api.getGraphOverview(450),
+        api.getGraphOverview(500),
       ]);
 
       const errors = [];
@@ -192,6 +192,7 @@ export default function App() {
             onGraphResult={handleGraphResult}
             onSelectTender={(code) => handleInspectTender(code)}
             onFocusEntity={handleFocusByName}
+            onDataMutated={loadInitialData}
           />
         </div>
       </main>
